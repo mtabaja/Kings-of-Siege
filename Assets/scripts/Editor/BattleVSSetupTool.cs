@@ -304,7 +304,7 @@ public static class BattleVSSetupTool
         txtP2NameRt.localScale = Vector3.one;
         TextMeshProUGUI txtP2Name = txtP2NameObj.GetComponent<TextMeshProUGUI>() ?? txtP2NameObj.AddComponent<TextMeshProUGUI>();
         if (font != null) txtP2Name.font = font;
-        txtP2Name.text = "AI Commander";
+        txtP2Name.text = "Opponent";
         txtP2Name.fontSize = 15f;
         txtP2Name.fontStyle = FontStyles.Bold;
         txtP2Name.color = Color.white;

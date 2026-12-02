@@ -769,6 +769,9 @@ public class PowerupManager : MonoBehaviour
 
     public bool ExecutePowerup(PowerupType type, Vector3 worldPosition, int castingTeam = 0)
     {
+        // No new powerups, carts or timed spawns once the match is decided (cinematic included).
+        if (GameManager.MatchDecided) return false;
+
         // Enforce territory drop boundary check
         if (BattleSceneSetup.Instance != null && !BattleSceneSetup.Instance.IsInTeamTerritory(worldPosition, castingTeam))
         {

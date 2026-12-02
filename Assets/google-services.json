@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "668795734762",
+    "project_id": "kings-of-siege",
+    "storage_bucket": "kings-of-siege.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:668795734762:android:214a942116f031d0d22593",
+        "android_client_info": {
+          "package_name": "com.kingsofsiege"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYT2cN5KnMXLMMfGP0X65tu_mwyvlSL_U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

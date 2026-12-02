@@ -27,7 +27,7 @@ namespace Siege.CardsScreen
     ///  - Level-up: re-uses the existing CardUpgradeCelebrationOverlay when it is wired.
     ///  - Bottom nav: listens to the "downpanel" tabs (tab 1 = Cards), like the shop does.
     /// </summary>
-    public class CardsScreenController : MonoBehaviour
+    public partial class CardsScreenController : MonoBehaviour
     {
         public static CardsScreenController Instance { get; private set; }
 
@@ -1008,10 +1008,6 @@ namespace Siege.CardsScreen
             var bg = NewRounded("Bg", swapBanner, new Color(0.10f, 0.08f, 0.22f, 0.96f), 28f);
             Stretch(bg.rectTransform);
             bg.raycastTarget = true;
-            var rim = NewRounded("Rim", swapBanner, GoldRim, 28f);
-            Stretch(rim.rectTransform);
-            rim.fillCenter = false;
-
             swapBannerText = NewText("Text", swapBanner, "", 32f * u, TextWhite, TextAlignmentOptions.MidlineLeft);
             Stretch(swapBannerText.rectTransform, 30f * u, 0f, 220f * u, 0f);
             swapBannerText.textWrappingMode = TextWrappingModes.Normal;
@@ -1717,21 +1713,28 @@ namespace Siege.CardsScreen
         {
             placeCardId = def.cardId;
             SwitchTab(Tab.Decks, true);
+            // Rebuild deck state first, so every slot is in its normal state before swap mode dims or highlights it.
+            RefreshDeck(false);
             string type = def.cardType == CardType.Army ? "Army" : "Power";
             ShowSwapBanner("Tap a highlighted " + type + " card to swap it with <color=#FFD54A>" + def.displayName + "</color>.");
             foreach (var v in deckViews)
             {
                 if (v == null) continue;
                 bool valid = v.SlotType == def.cardType;
+                // Keep every slot of the matching type on screen, including empty ones (shown as the "+" box),
+                // so the player can pick any of them to receive the card.
+                v.visual.gameObject.SetActive(true);
+                if (v.IsEmpty && v.emptyRoot != null) v.emptyRoot.gameObject.SetActive(true);
                 v.visualGroup.DOKill();
+                v.visualGroup.alpha = valid ? 1f : Mathf.Max(v.visualGroup.alpha, 0.35f);
                 v.visualGroup.DOFade(valid ? 1f : 0.35f, 0.2f).SetUpdate(true);
                 v.SetSwapTarget(valid);
             }
-            // Scroll so the matching row is visible
+            // Scroll so the matching row is visible. Set it instantly (no tween racing the
+            // CloseDetail fade) after the layout is up to date.
             deckScroll.DOKill();
-            float target = def.cardType == CardType.Army ? 1f : 0.55f;
-            DOTween.To(() => deckScroll.verticalNormalizedPosition, x => deckScroll.verticalNormalizedPosition = x, target, 0.35f)
-                .SetEase(Ease.OutCubic).SetUpdate(true).SetTarget(deckScroll);
+            Canvas.ForceUpdateCanvases();
+            deckScroll.verticalNormalizedPosition = def.cardType == CardType.Army ? 1f : 0.55f;
         }
 
         private void TryPlaceInto(CardsScreenCardView slot)
@@ -1829,7 +1832,8 @@ namespace Siege.CardsScreen
             float heroVisH = heroW * 1.521f;          // art + level band (the hero's own bar is hidden)
             float overhang = heroVisH * 0.45f;
             float contentTop = heroVisH - overhang + 22f * u;
-            float panelH = contentTop + 610f * u;
+            detailInfoH = MeasureInfoSection(def, panelW);
+            float panelH = contentTop + 610f * u + detailInfoH;
             float totalH = panelH + overhang;
             float panelCenterY = 10f * u - totalH / 2f + panelH / 2f;
             float panelTopY = panelCenterY + panelH / 2f;
@@ -2115,6 +2119,8 @@ namespace Siege.CardsScreen
             }
 
             float barTop = contentTop + 318f * u;
+            BuildInfoSection(def, p, barTop, pw, rc, found);
+            barTop += detailInfoH;
             if (!found)
             {
                 var lockRow = NewRect("Locked", p);
@@ -2897,8 +2903,10 @@ namespace Siege.CardsScreen
                 Destroy(root.gameObject);
                 if (isOpen)
                 {
-                    RefreshDeck(false);          // clears "New!" on both the deck and collection copies
-                    RefreshCollectionStates();
+                    // Skip the deck rebuild while swap mode is active: it was already refreshed in StartPlaceMode,
+                    // and rebuilding here would race the swap-mode highlight state.
+                    if (string.IsNullOrEmpty(placeCardId)) RefreshDeck(false);   // clears "New!" on the deck copies
+                    RefreshCollectionStates();                                    // clears "New!" on the collection copies
                 }
             });
         }

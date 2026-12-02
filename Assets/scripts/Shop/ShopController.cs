@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace Siege.Shop
 {
-    public enum ShopRewardKind { Chest, Coins, CardCopies, GemPack }
+    public enum ShopRewardKind { Chest, Coins, CardCopies, GemPack, Bundle }
 
     [Serializable]
     public class ShopOffer
@@ -26,6 +26,18 @@ namespace Siege.Shop
         public string cardId;
         public bool limitedDaily;         // one purchase per 24h cycle
         [NonSerialized] public Sprite icon;
+
+        // Live Ops (admin panel) extras
+        public int unlockPrice;           // CardCopies: gem price when the player doesn't own the card
+        public int copiesPrice;           // CardCopies: gem price when they own it (copies for upgrades)
+        public bool adUnlock;             // can also be taken by watching a rewarded ad
+        public string adPlacement;
+        public int adDailyCap;
+        public string tagLabel;           // small ribbon, e.g. "Popular", "NEW"
+        public string bundleId;           // Bundle: LiveOpsOffer id
+        public string bundlePriceType;    // Bundle: gems | real | ad | free
+        public bool repeatable;
+        public string iapKey;             // GemPack / real-money Bundle: product key in the live-ops IAP catalog
     }
 
     /// <summary>Visible-area trim for a sprite with transparent padding (fractions 0..1, Unity UV space).</summary>
@@ -106,8 +118,8 @@ namespace Siege.Shop
         public int[] gemPackAmounts = { 500, 1200, 2500 };
         public string[] gemPackPriceLabels = { "$4.99", "$9.99", "$19.99" };
         [Tooltip("No store/IAP is connected yet: when ON, gem packs are granted straight away after the confirm popup. " +
-                 "Turn OFF and call CompleteGemPackPurchase(offerId) from your IAP callback when billing is added.")]
-        public bool grantGemPacksWithoutPayment = true;
+                 "EDITOR ONLY: real-money gem packs and offers are granted without payment. Device builds always use the real store (KoSIAP).")]
+        public bool grantGemPacksWithoutPayment = false;
 
         [Header("Scene Hooks")]
         [Tooltip("The main menu bottom navigation bar (auto-found by name 'downpanel').")]
@@ -136,6 +148,8 @@ namespace Siege.Shop
         private static readonly Color PriceRed = new Color(1f, 0.55f, 0.55f, 1f);
         private static readonly Color SoldGrey = new Color(0.55f, 0.58f, 0.66f, 1f);
         private static readonly Color BadgePurple = new Color(0.56f, 0.22f, 0.86f, 1f);
+        // Coin/gem pack cells: tall enough for a top tag row, the title, then the product art.
+        private const float PackCellHeight = 304f;
         private static readonly Color BgBlue = new Color(0.07f, 0.17f, 0.47f, 1f);
 
         // ───────────────────────────── Runtime UI ─────────────────────────────
@@ -159,6 +173,23 @@ namespace Siege.Shop
             public RectTransform badge;
             public TextMeshProUGUI badgeText;
             public Vector2 productRestPos;
+            public RectTransform adButton;
+            public TextMeshProUGUI adText;
+            public RectTransform tag;
+            public TextMeshProUGUI tagText;
+            // Bundle hero cards
+            public RectTransform shine;
+            public RectTransform sticker;
+            public List<RectTransform> sparkles;
+            public TextMeshProUGUI infoText;
+            public string infoFallback;
+            public bool hasEnd;
+            public DateTime endsUtc;
+            // Watch-ad look
+            public RectTransform adShineClip;
+            public RectTransform adShine;
+            public Image adPlay;
+            public bool adLook;
         }
 
         private class SectionView
@@ -229,6 +260,10 @@ namespace Siege.Shop
             Instance = this;
 
             PlayerWallet.EnsureSeeded();
+            ApplyLiveOpsFields();
+            Siege.LiveOps.LiveOps.OnChanged += OnLiveOpsChanged;
+            KoSIAP.PricesChanged += OnStorePricesChanged;
+            KoSIAP.OfferGrantHandler = GrantOfferFromStore;
             LoadDailyState();
 
             rootCanvas = GetComponentInParent<Canvas>();
@@ -269,6 +304,9 @@ namespace Siege.Shop
 
         private void OnDestroy()
         {
+            Siege.LiveOps.LiveOps.OnChanged -= OnLiveOpsChanged;
+            KoSIAP.PricesChanged -= OnStorePricesChanged;
+            if (Instance == this) KoSIAP.OfferGrantHandler = null;
             KillIdle();
             coinCountTween?.Kill();
             gemCountTween?.Kill();
@@ -279,6 +317,7 @@ namespace Siege.Shop
 
         private void Update()
         {
+            CheckStorePurchaseTimeout();
             timerTick -= Time.unscaledDeltaTime;
             if (timerTick > 0f) return;
             timerTick = 0.5f;
@@ -287,7 +326,7 @@ namespace Siege.Shop
             {
                 if (pageRoot != null) OnDailyRefresh(isOpen);
             }
-            if (isOpen) UpdateTimerText();
+            if (isOpen) { UpdateTimerText(); UpdateBundleTimers(); }
         }
 
         // ═════════════════════════════ Public API ═════════════════════════════
@@ -315,12 +354,12 @@ namespace Siege.Shop
                 .OnComplete(() => { if (!isOpen && pageRoot != null) pageRoot.gameObject.SetActive(false); });
         }
 
-        /// <summary>Call from your IAP success callback when grantGemPacksWithoutPayment is off.</summary>
+        /// <summary>Plays the gem-pack reward effect. The gems themselves are granted by KoSIAP.</summary>
         public void CompleteGemPackPurchase(string offerId)
         {
             var cell = cells.FirstOrDefault(c => c.offer.offerId == offerId);
             if (cell == null) return;
-            GrantGemPack(cell);
+            GrantGemPack(cell, false); // currency was already granted by KoSIAP
         }
 
         // ═════════════════════════════ Open / Build ═════════════════════════════
@@ -328,6 +367,11 @@ namespace Siege.Shop
         private void OpenInternal(Func<SectionView> focusSelector)
         {
             if (canvasRect == null) return;
+            if (!Siege.LiveOps.LiveOpsBridge.FeatureOn("store"))
+            {
+                Siege.LiveOps.AdPromptUI.Toast("The store is closed right now");
+                return;
+            }
             Canvas.ForceUpdateCanvases();
 
             float w = canvasRect.rect.width;
@@ -372,6 +416,7 @@ namespace Siege.Shop
             cells.Clear();
             sections.Clear();
             KillIdle();
+            ApplyLiveOpsFields();
 
             float W = canvasRect.rect.width;
             float H = canvasRect.rect.height;
@@ -555,18 +600,47 @@ namespace Siege.Shop
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
 
             // ── Daily Offers ──
+            // Offer packages (admin panel)
+            var bundles = Siege.LiveOps.LiveOpsBridge.VisibleOffers();
+            if (bundles.Count > 0)
+            {
+                RectTransform offersSlot;
+                BuildSectionHeader("Offers", shopIconSprite != null ? shopIconSprite : calendarSprite, new Vector2(92f, 92f), out offersSlot);
+                BuildBundleCards(bundles);
+            }
+
             RectTransform timerSlot;
             dailySection = BuildSectionHeader("Daily Offers", calendarSprite, new Vector2(92f, 92f), out timerSlot);
             timerText = NewText("Timer", timerSlot, "", 28f * u, new Color(0.78f, 0.88f, 1f, 1f), TextAlignmentOptions.MidlineRight);
             Stretch(timerText.rectTransform);
             var dailyRow = BuildRow(274f);
-            BuildOfferCell(dailyRow, offerPanelSprite, 274f, MakeChestOffer("daily_silver", "Silver Chest", ChestType.Silver, silverChestPrice, silverChestSprite));
-            BuildOfferCell(dailyRow, offerPanelSprite, 274f, MakeChestOffer("daily_gold", "Gold Chest", ChestType.Gold, goldChestPrice, goldChestSprite));
-            BuildOfferCell(dailyRow, offerPanelSprite, 274f, new ShopOffer
+            var lo = Siege.LiveOps.LiveOps.Data;
+            bool useCfg = Siege.LiveOps.LiveOps.HasConfig;
+            var nowUtc = DateTime.UtcNow;
+            if (useCfg && lo.store.dailyOffers.Count > 0)
             {
-                offerId = "daily_coins", title = "Coins x" + dailyCoinsAmount.ToString("N0"), kind = ShopRewardKind.Coins,
-                gemPrice = dailyCoinsPrice, amount = dailyCoinsAmount, limitedDaily = true, icon = coinStackSprite
-            });
+                var daily = new List<ShopOffer>();
+                foreach (var d in lo.store.dailyOffers)
+                {
+                    if (d == null || !d.IsActive(nowUtc) || daily.Count >= 3) continue;
+                    daily.Add(MakeDailyOffer(d));
+                }
+                // RV_Store_Daily: there is always one free-with-an-ad item in Daily Offers
+                if (daily.Count > 0 && !daily.Exists(o => o.adUnlock)) MakeStoreDailyAdOffer(daily[0]);
+                foreach (var o in daily) BuildOfferCell(dailyRow, offerPanelSprite, 274f, o);
+            }
+            else
+            {
+                // RV_Store_Daily: the Silver Chest is free once a day for watching an ad (or buy it with gems)
+                BuildOfferCell(dailyRow, offerPanelSprite, 274f, MakeStoreDailyAdOffer(
+                    MakeChestOffer("daily_silver", "Silver Chest", ChestType.Silver, silverChestPrice, silverChestSprite)));
+                BuildOfferCell(dailyRow, offerPanelSprite, 274f, MakeChestOffer("daily_gold", "Gold Chest", ChestType.Gold, goldChestPrice, goldChestSprite));
+                BuildOfferCell(dailyRow, offerPanelSprite, 274f, new ShopOffer
+                {
+                    offerId = "daily_coins", title = "Coins x" + dailyCoinsAmount.ToString("N0"), kind = ShopRewardKind.Coins,
+                    gemPrice = dailyCoinsPrice, amount = dailyCoinsAmount, limitedDaily = true, icon = coinStackSprite
+                });
+            }
 
             // ── Cards ──
             RectTransform cardsSlot;
@@ -578,10 +652,26 @@ namespace Siege.Shop
             // ── Coins ──
             RectTransform coinsSlot;
             coinsSection = BuildSectionHeader("Coins", coinStackSprite, new Vector2(92f, 80f), out coinsSlot);
-            var coinsRow = BuildRow(248f);
-            for (int i = 0; i < 3 && i < coinPackAmounts.Length; i++)
+            var coinsRow = BuildRow(PackCellHeight);
+            if (Siege.LiveOps.LiveOps.HasConfig && Siege.LiveOps.LiveOps.Data.store.coinPacks.Count > 0)
             {
-                BuildOfferCell(coinsRow, coinPanelSprite, 248f, new ShopOffer
+                int shown = 0;
+                foreach (var p in Siege.LiveOps.LiveOps.Data.store.coinPacks)
+                {
+                    if (p == null || !p.IsActive(DateTime.UtcNow) || shown >= 3) continue;
+                    BuildOfferCell(coinsRow, coinPanelSprite, PackCellHeight, new ShopOffer
+                    {
+                        offerId = p.id, title = p.amount.ToString("N0") + " Coins", kind = ShopRewardKind.Coins,
+                        gemPrice = p.gemPrice, amount = p.amount, tagLabel = p.badge,
+                        adUnlock = p.adUnlock, adPlacement = p.adPlacement, adDailyCap = p.adDailyCap,
+                        icon = shown == 2 && coinBagSprite != null ? coinBagSprite : coinStackSprite
+                    }, shown == 0 ? 0.78f : 1f);
+                    shown++;
+                }
+            }
+            else for (int i = 0; i < 3 && i < coinPackAmounts.Length; i++)
+            {
+                BuildOfferCell(coinsRow, coinPanelSprite, PackCellHeight, new ShopOffer
                 {
                     offerId = "coins_" + i, title = coinPackAmounts[i].ToString("N0") + " Coins", kind = ShopRewardKind.Coins,
                     gemPrice = SafeGet(coinPackPrices, i, 100), amount = coinPackAmounts[i],
@@ -605,7 +695,7 @@ namespace Siege.Shop
             var body = NewRect("GemsBody", content);
             body.gameObject.AddComponent<RectMask2D>();
             gemsBody = body.gameObject.AddComponent<LayoutElement>();
-            gemsBodyHeight = 262f * u;
+            gemsBodyHeight = (PackCellHeight + 14f) * u;
             gemsBody.minHeight = 0f;
             gemsBody.preferredHeight = gemsBodyHeight;
 
@@ -613,15 +703,36 @@ namespace Siege.Shop
             gemsRow.anchorMin = new Vector2(0f, 1f);
             gemsRow.anchorMax = new Vector2(1f, 1f);
             gemsRow.pivot = new Vector2(0.5f, 1f);
-            gemsRow.sizeDelta = new Vector2(0f, 248f * u);
+            gemsRow.sizeDelta = new Vector2(0f, PackCellHeight * u);
             gemsRow.anchoredPosition = new Vector2(0f, -6f * u);
             ConfigureRowLayout(gemsRow);
-            for (int i = 0; i < 3 && i < gemPackAmounts.Length; i++)
+            // Gem packs are real-money purchases (never ad-unlockable). The admin panel links each pack to an
+            // in-app product; configs without that link fall back to the built-in packs (KoSIAP.DefaultGemPacks).
+            bool cfgPacks = Siege.LiveOps.LiveOps.HasConfig &&
+                            Siege.LiveOps.LiveOps.Data.store.gemPacks.Any(p => p != null && !string.IsNullOrEmpty(p.productId));
+            if (!KoSIAP.RealMoneyEnabled) { }
+            else if (cfgPacks)
             {
-                BuildOfferCell(gemsRow, coinPanelSprite, 248f, new ShopOffer
+                int shown = 0;
+                foreach (var p in Siege.LiveOps.LiveOps.Data.store.gemPacks)
                 {
-                    offerId = "gems_" + i, title = gemPackAmounts[i].ToString("N0") + " Gems", kind = ShopRewardKind.GemPack,
-                    amount = gemPackAmounts[i], realMoneyLabel = SafeGet(gemPackPriceLabels, i, "$0.99"), icon = gemSprite
+                    if (p == null || !p.IsActive(DateTime.UtcNow) || shown >= 3 || p.amount <= 0 || !KoSIAP.HasProduct(p.productId)) continue;
+                    BuildOfferCell(gemsRow, coinPanelSprite, PackCellHeight, new ShopOffer
+                    {
+                        offerId = p.id, title = p.amount.ToString("N0") + " Gems", kind = ShopRewardKind.GemPack,
+                        amount = p.amount, iapKey = p.productId, realMoneyLabel = p.priceLabel, tagLabel = p.badge,
+                        adUnlock = false, adPlacement = null, adDailyCap = 0, icon = gemSprite
+                    }, 0.62f + 0.19f * shown);
+                    shown++;
+                }
+            }
+            else for (int i = 0; i < KoSIAP.DefaultGemPacks.Length && i < 3; i++)
+            {
+                var d = KoSIAP.DefaultGemPacks[i];
+                BuildOfferCell(gemsRow, coinPanelSprite, PackCellHeight, new ShopOffer
+                {
+                    offerId = "gems_" + i, title = d.gems.ToString("N0") + " Gems", kind = ShopRewardKind.GemPack,
+                    amount = d.gems, iapKey = d.key, realMoneyLabel = d.price, tagLabel = d.badge, icon = gemSprite
                 }, 0.62f + 0.19f * i);
             }
             gemsExpanded = true;
@@ -648,7 +759,8 @@ namespace Siege.Shop
             AddLayout(iconRT, iconSize.x * u, iconSize.y * u);
             IdleWiggle(iconRT, 5f + sections.Count * 0.7f);
 
-            var t = NewText("Title", inner, title, 58f * u, TitleWhite, TextAlignmentOptions.Center);
+            // Left-aligned so the title sits right against its icon (a centered title drifted away from it).
+            var t = NewText("Title", inner, title, 58f * u, TitleWhite, TextAlignmentOptions.MidlineLeft);
             AddLayout(t.rectTransform, 430f * u, 80f * u);
 
             AddFlexibleSpacer(inner);
@@ -707,13 +819,13 @@ namespace Siege.Shop
             tr.anchorMax = new Vector2(1f, 1f);
             tr.pivot = new Vector2(0.5f, 1f);
             tr.sizeDelta = new Vector2(-20f * u, 46f * u);
-            tr.anchoredPosition = new Vector2(0f, -12f * u);
+            tr.anchoredPosition = new Vector2(0f, -64f * u);
             v.title.enableAutoSizing = true;
             v.title.fontSizeMin = 18f * u;
             v.title.fontSizeMax = 32f * u;
 
             // Product art area between title and button
-            float top = 58f * u;
+            float top = 116f * u;
             float bottom = 84f * u;
             float areaH = refHeight * u - top - bottom;
             v.productHolder = NewRect("ProductHolder", v.visual);
@@ -820,6 +932,7 @@ namespace Siege.Shop
             v.panel.raycastTarget = true;
             cellBtn.onClick.AddListener(() => { v.buttonFeedback.Punch(0.12f); OnBuyPressed(captured); });
 
+            BuildAdButtonAndTag(v);
             RefreshCellState(v);
         }
 
@@ -838,6 +951,8 @@ namespace Siege.Shop
 
         private List<ShopOffer> BuildCardOffersForCycle()
         {
+            if (Siege.LiveOps.LiveOps.HasConfig && Siege.LiveOps.LiveOps.Data.store.cardOffers.Count > 0)
+                return BuildCardOffersFromLiveOps();
             var list = new List<ShopOffer>();
             var lib = ResolveLibrary();
             var ids = new List<string>();
@@ -886,7 +1001,315 @@ namespace Siege.Shop
 
         // ═════════════════════════════ Cell state ═════════════════════════════
 
-        private bool IsSoldOut(ShopOffer o) => o.limitedDaily && purchased.Contains(o.offerId);
+        private bool IsSoldOut(ShopOffer o) =>
+            (o.limitedDaily && purchased.Contains(o.offerId)) ||
+            (o.kind == ShopRewardKind.Bundle && !o.repeatable && Siege.LiveOps.LiveOpsBridge.OfferBought(o.bundleId));
+
+        // ---------------------------- Live Ops (admin panel) ----------------------------
+
+        private void OnLiveOpsChanged()
+        {
+            ApplyLiveOpsFields();
+            builtWidth = -1f;   // rebuild with the new config the next time the store opens
+        }
+
+        /// <summary>Copies simple values from the config onto the inspector fields the shop already uses.</summary>
+        private void ApplyLiveOpsFields()
+        {
+            if (!Siege.LiveOps.LiveOps.HasConfig) return;
+            var st = Siege.LiveOps.LiveOps.Data.store;
+            if (st.refreshHours > 0f) refreshHours = st.refreshHours;
+        }
+
+        private ShopOffer MakeDailyOffer(Siege.LiveOps.LiveOpsDailyOffer d)
+        {
+            ShopOffer o;
+            switch (d.kind)
+            {
+                case "goldChest": o = MakeChestOffer(d.id, string.IsNullOrEmpty(d.title) ? "Gold Chest" : d.title, ChestType.Gold, d.gemPrice, goldChestSprite); break;
+                case "coins":
+                    o = new ShopOffer
+                    {
+                        offerId = d.id, title = string.IsNullOrEmpty(d.title) ? "Coins x" + d.amount.ToString("N0") : d.title,
+                        kind = ShopRewardKind.Coins, gemPrice = d.gemPrice, amount = d.amount, limitedDaily = true, icon = coinStackSprite
+                    };
+                    break;
+                default: o = MakeChestOffer(d.id, string.IsNullOrEmpty(d.title) ? "Silver Chest" : d.title, ChestType.Silver, d.gemPrice, silverChestSprite); break;
+            }
+            o.adUnlock = d.adUnlock; o.adPlacement = d.adPlacement; o.adDailyCap = d.adDailyCap;
+            if (o.adUnlock && string.IsNullOrEmpty(o.adPlacement)) o.adPlacement = Siege.LiveOps.KoSAdUnits.StoreDaily;
+            return o;
+        }
+
+        /// <summary>RV_Store_Daily: makes a daily offer free for one rewarded ad per day, with a "FREE" ribbon.</summary>
+        private static ShopOffer MakeStoreDailyAdOffer(ShopOffer o)
+        {
+            o.adUnlock = true;
+            o.adPlacement = Siege.LiveOps.KoSAdUnits.StoreDaily;
+            o.adDailyCap = 1;
+            o.limitedDaily = true;
+            if (string.IsNullOrEmpty(o.tagLabel)) o.tagLabel = "FREE";
+            return o;
+        }
+
+        private ShopOffer MakeBundleOffer(Siege.LiveOps.LiveOpsOffer b)
+        {
+            Sprite icon = b.goldChests > 0 ? goldChestSprite : b.silverChests > 0 ? silverChestSprite
+                : b.gems > 0 && b.coins <= 0 ? gemSprite : coinBagSprite != null ? coinBagSprite : coinStackSprite;
+            string label;
+            switch (b.priceType)
+            {
+                case "real": label = KoSIAP.PriceFor(b.productId, b.priceLabel); break;
+                case "ad": label = "WATCH AD"; break;
+                case "free": label = "FREE"; break;
+                default: label = ""; break;
+            }
+            return new ShopOffer
+            {
+                offerId = "bundle_" + b.id, bundleId = b.id, title = b.title, kind = ShopRewardKind.Bundle,
+                gemPrice = b.priceType == "gems" ? b.gemPrice : 0, realMoneyLabel = label, bundlePriceType = b.priceType,
+                repeatable = b.repeatable, tagLabel = b.badge, icon = icon,
+                iapKey = b.priceType == "real" ? b.productId : null
+            };
+        }
+
+        private bool OwnsCard(string cardId)
+        {
+            var inv = ResolveInventory();
+            return inv != null && inv.HasCard(cardId);
+        }
+
+        private List<ShopOffer> BuildCardOffersFromLiveOps()
+        {
+            var list = new List<ShopOffer>();
+            var lib = ResolveLibrary();
+            var now = DateTime.UtcNow;
+            var active = Siege.LiveOps.LiveOps.Data.store.cardOffers.Where(c => c != null && c.IsActive(now)).Take(3).ToList();
+
+            // Fixed cards first, then fill "rotate" slots from unit cards that aren't held back.
+            var used = new HashSet<string>(active.Where(c => !string.IsNullOrEmpty(c.cardId)).Select(c => c.cardId));
+            var pool = new List<string>();
+            if (lib != null)
+            {
+                pool = lib.GetCardsByType(CardType.Army).Select(c => c.cardId)
+                    .Where(id => !used.Contains(id) && !Siege.LiveOps.LiveOps.IsCardLocked(id)).ToList();
+                var rng = new System.Random(cycleIndex * 7919 + 17);
+                for (int i = pool.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+            }
+
+            int next = 0;
+            foreach (var c in active)
+            {
+                string id = c.cardId;
+                if (string.IsNullOrEmpty(id)) id = next < pool.Count ? pool[next++] : "swordsman";
+                var def = lib != null ? lib.GetCard(id) : null;
+                list.Add(new ShopOffer
+                {
+                    offerId = c.id, title = def != null ? def.displayName : PrettyName(id), kind = ShopRewardKind.CardCopies,
+                    cardId = id, amount = Mathf.Max(1, c.copies), unlockPrice = c.unlockPrice, copiesPrice = c.copiesPrice,
+                    gemPrice = c.unlockPrice, limitedDaily = true, icon = def != null ? def.cardSprite : null,
+                    adUnlock = c.adUnlock, adPlacement = c.adPlacement, adDailyCap = c.adDailyCap
+                });
+            }
+            return list;
+        }
+
+        /// <summary>Card offers cost less once the player owns the card (they're then buying copies for upgrades).</summary>
+        private void UpdateDynamicPrice(OfferCellView v)
+        {
+            var o = v.offer;
+            if (o.kind != ShopRewardKind.CardCopies || (o.unlockPrice <= 0 && o.copiesPrice <= 0)) return;
+            bool owned = OwnsCard(o.cardId);
+            o.gemPrice = owned && o.copiesPrice > 0 ? o.copiesPrice : o.unlockPrice;
+            string tag = owned ? "+" + o.amount + " COPIES" : "NEW CARD";
+            if (v.tagText != null) { v.tagText.text = tag; v.tag.gameObject.SetActive(true); }
+        }
+
+        private void BuildAdButtonAndTag(OfferCellView v)
+        {
+            var o = v.offer;
+            bool cardCell = o.kind == ShopRewardKind.CardCopies;
+            string tagText = cardCell ? "" : o.tagLabel;
+            if (cardCell || !string.IsNullOrEmpty(tagText))
+            {
+                v.tag = NewRect("Tag", v.visual);
+                v.tag.anchorMin = v.tag.anchorMax = new Vector2(0.5f, 1f);
+                v.tag.pivot = new Vector2(0.5f, 0.5f);
+                v.tag.sizeDelta = new Vector2(200f, 40f) * u;
+                if (cardCell) v.tag.anchoredPosition = new Vector2(0f, 2f * u);
+                else
+                {
+                    v.tag.anchorMin = v.tag.anchorMax = new Vector2(0f, 1f);
+                    v.tag.pivot = new Vector2(0f, 1f);
+                    v.tag.sizeDelta = new Vector2(150f, 38f) * u;
+                    v.tag.anchoredPosition = new Vector2(10f * u, -10f * u);
+                }
+                var bg = NewImage("Bg", v.tag, roundedSprite, cardCell ? BadgePurple : new Color(0.86f, 0.25f, 0.2f, 1f), false);
+                if (roundedSprite != null && roundedSprite.border != Vector4.zero) bg.type = Image.Type.Sliced;
+                Stretch(bg.rectTransform);
+                v.tagText = NewText("Text", v.tag, tagText.ToUpperInvariant(), 24f * u, Color.white, TextAlignmentOptions.Center);
+                Stretch(v.tagText.rectTransform, 6f * u, 0f, 6f * u, 0f);
+                v.tagText.enableAutoSizing = true;
+                v.tagText.fontSizeMin = 14f * u;
+                v.tagText.fontSizeMax = 24f * u;
+            }
+
+            if (!o.adUnlock || string.IsNullOrEmpty(o.adPlacement)) return;
+            v.adButton = NewRect("AdButton", v.visual);
+            v.adButton.anchorMin = v.adButton.anchorMax = new Vector2(1f, 1f);
+            v.adButton.pivot = new Vector2(1f, 1f);
+            v.adButton.sizeDelta = new Vector2(92f, 52f) * u;
+            v.adButton.anchoredPosition = new Vector2(-8f * u, -8f * u);
+            var img = NewImage("Bg", v.adButton, roundedSprite, new Color(0.18f, 0.62f, 0.26f, 1f), false);
+            if (roundedSprite != null && roundedSprite.border != Vector4.zero) img.type = Image.Type.Sliced;
+            Stretch(img.rectTransform);
+            img.raycastTarget = true;
+            v.adText = NewText("Text", v.adButton, "AD", 28f * u, Color.white, TextAlignmentOptions.Center);
+            Stretch(v.adText.rectTransform);
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            var captured = v;
+            btn.onClick.AddListener(() => OnWatchAdPressed(captured));
+        }
+
+        // True when this gem-priced offer can be taken by watching an ad right now.
+        // In that case the main buy button becomes the WATCH AD button instead of showing gems.
+        private bool IsAdBuyNow(OfferCellView v)
+        {
+            var o = v.offer;
+            if (o == null || !o.adUnlock || string.IsNullOrEmpty(o.adPlacement)) return false;
+            if (o.kind == ShopRewardKind.GemPack) return false;
+            if (o.kind == ShopRewardKind.Bundle && o.bundlePriceType != "gems") return false;
+            if (IsSoldOut(o)) return false;
+            bool adsOn = Siege.LiveOps.LiveOpsBridge.FeatureOn("ads") && !Siege.LiveOps.LiveOps.Data.ads.kill;
+            var p = Siege.LiveOps.KoSAds.Placement(o.adPlacement);
+            if (!adsOn || p == null || !p.enabled) return false;
+            bool can = Siege.LiveOps.KoSAds.RemainingToday(o.adPlacement, "store_" + o.offerId, o.adDailyCap) != 0; // -1 = no cap
+            if (can) Siege.LiveOps.KoSAds.Prepare(o.adPlacement);   // load the ad now so it plays instantly
+            return can;
+        }
+
+        private void RefreshAdButton(OfferCellView v)
+        {
+            if (v.adButton == null) return;
+            var o = v.offer;
+            bool adsOn = Siege.LiveOps.LiveOpsBridge.FeatureOn("ads") && !Siege.LiveOps.LiveOps.Data.ads.kill;
+            var p = Siege.LiveOps.KoSAds.Placement(o.adPlacement);
+            bool show = adsOn && p != null && p.enabled && !IsSoldOut(o) && !IsAdBuyNow(v);
+            v.adButton.gameObject.SetActive(show);
+            if (!show) return;
+            int left = Siege.LiveOps.KoSAds.RemainingToday(o.adPlacement, "store_" + o.offerId, o.adDailyCap);
+            v.adText.text = left == 0 ? "0 LEFT" : "AD";
+            v.adText.color = left == 0 ? new Color(1f, 1f, 1f, 0.5f) : Color.white;
+        }
+
+        private void OnWatchAdPressed(OfferCellView v)
+        {
+            if (isBusy || v == null) return;
+            Sfx(clickSound);
+            Siege.LiveOps.KoSAds.Show(v.offer.adPlacement,
+                () => { GrantOffer(v); RefreshAllCellStates(); },
+                msg => { v.buttonFeedback.Deny(); ShowToast(msg, new Color(0.25f, 0.3f, 0.45f, 0.95f)); RefreshCellState(v); },
+                "store_" + v.offer.offerId, v.offer.adDailyCap);
+        }
+
+        private void OnBundleSpecialBuy(OfferCellView v)
+        {
+            var o = v.offer;
+            switch (o.bundlePriceType)
+            {
+                case "ad":
+                    Siege.LiveOps.KoSAds.Show("offer_unlock", () => GrantOffer(v),
+                        msg => ShowToast(msg, new Color(0.25f, 0.3f, 0.45f, 0.95f)), "offer_" + o.bundleId, 0);
+                    break;
+                case "free":
+                    GrantOffer(v);
+                    break;
+                default: // real money through the App Store / Google Play
+                    ShowConfirm(v, "Buy " + o.title + "?", DisplayPrice(o), false, () =>
+                    {
+                        if (FreeTestPurchases) GrantOffer(v);
+                        else BuyOfferWithStore(v);
+                    });
+                    break;
+            }
+        }
+
+        private void GrantBundle(OfferCellView v)
+        {
+            var b = Siege.LiveOps.LiveOpsBridge.FindOffer(v.offer.bundleId);
+            if (b == null) { ShowToast("This offer has ended", new Color(0.45f, 0.2f, 0.25f, 0.95f)); return; }
+            GrantBundleContents(b, v);
+        }
+
+        /// <summary>KoSIAP hands over a paid offer (snapshot from purchase time). Works with the shop page closed too.</summary>
+        private bool GrantOfferFromStore(Siege.LiveOps.LiveOpsOffer b)
+        {
+            if (b == null) return false;
+            var v = cells.FirstOrDefault(c => c != null && c.offer != null && c.offer.bundleId == b.id && c.visual != null);
+            if (v != null)
+            {
+                Sfx(purchaseSound);
+                v.buttonFeedback.Punch();
+                v.visual.DOPunchScale(Vector3.one * 0.08f, 0.4f, 6, 0.6f).SetUpdate(true);
+                SpawnSparkles(v.visual, Vector2.zero, 10, null);
+            }
+            GrantBundleContents(b, v);
+            RefreshAllCellStates(); // a one-time offer now shows as sold out
+            return true;
+        }
+
+        private void GrantBundleContents(Siege.LiveOps.LiveOpsOffer b, OfferCellView v)
+        {
+            if (!b.repeatable) Siege.LiveOps.LiveOpsBridge.MarkOfferBought(b.id);
+
+            int coins = Mathf.Max(0, b.coins);
+            var rolls = new List<ChestRoll>();
+            for (int i = 0; i < b.silverChests + b.goldChests; i++)
+            {
+                var roll = RollChest(i < b.silverChests ? ChestType.Silver : ChestType.Gold);
+                rolls.Add(roll);
+                coins += roll.coins;
+                if (roll.army != null) GrantCardCopies(roll.army.cardId, roll.armyCopies);
+                if (roll.power != null) GrantCardCopies(roll.power.cardId, roll.powerCopies);
+            }
+            if (b.cards != null) foreach (var c in b.cards) if (c != null && !string.IsNullOrEmpty(c.cardId)) GrantCardCopies(c.cardId, Mathf.Max(1, c.copies));
+
+            // Shop open: big reward reveal (wallet counters wait until COLLECT flies the coins/gems in).
+            if (isOpen && popupLayer != null && pageRoot != null)
+            {
+                bool holdC = coins > 0, holdG = b.gems > 0;
+                if (holdC) coinDisplayHold++;
+                if (holdG) gemDisplayHold++;
+                if (b.gems > 0) PlayerWallet.AddGems(b.gems);
+                if (coins > 0) PlayerWallet.AddCoins(coins);
+                try { ShowBundleReward(b, rolls, coins, holdC, holdG); }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[Shop] bundle reveal: " + e.Message);
+                    if (holdC) ReleaseCoinHold();
+                    if (holdG) ReleaseGemHold();
+                    isBusy = false;
+                    ShowToast(b.title + " claimed!", new Color(0.15f, 0.45f, 0.2f, 0.95f));
+                }
+                return;
+            }
+
+            bool fx = v != null && v.visual != null && isOpen;
+            if (b.gems > 0)
+            {
+                if (fx) gemDisplayHold++;
+                PlayerWallet.AddGems(b.gems);
+                if (fx) FlyIcons(gemSprite, v.productHolder != null ? v.productHolder : v.visual, gemIconRT, 10, 58f * u, () => ReleaseGemHold());
+            }
+            if (coins > 0)
+            {
+                if (fx) coinDisplayHold++;
+                PlayerWallet.AddCoins(coins);
+                if (fx) FlyIcons(coinSprite, v.productHolder != null ? v.productHolder : v.visual, coinIconRT, 12, 64f * u, () => ReleaseCoinHold());
+            }
+            ShowToast(b.title + " claimed!", new Color(0.15f, 0.45f, 0.2f, 0.95f));
+        }
 
         private void RefreshAllCellStates()
         {
@@ -896,6 +1319,13 @@ namespace Siege.Shop
         private void RefreshCellState(OfferCellView v)
         {
             if (v == null || v.priceText == null) return;
+            UpdateDynamicPrice(v);
+            RefreshCellStateCore(v);
+            RefreshAdButton(v);
+        }
+
+        private void RefreshCellStateCore(OfferCellView v)
+        {
             bool sold = IsSoldOut(v.offer);
 
             if (sold)
@@ -910,6 +1340,7 @@ namespace Siege.Shop
                 if (soldGemRoot != null) soldGemRoot.gameObject.SetActive(false);
                 v.priceText.color = Color.white;
                 if (v.product != null) v.product.color = new Color(0.62f, 0.62f, 0.7f, 1f);
+                SetAdLook(v, false);
                 return;
             }
 
@@ -917,14 +1348,29 @@ namespace Siege.Shop
             if (v.product != null) v.product.color = Color.white;
             v.priceText.fontSize = 38f * u;
             v.priceLayout.ignoreLayout = false;
+            bool labelPrice = v.offer.kind == ShopRewardKind.GemPack || (v.offer.kind == ShopRewardKind.Bundle && v.offer.bundlePriceType != "gems");
             var activeGemRoot = v.priceText.rectTransform.parent.Find("Gem");
-            if (activeGemRoot != null) activeGemRoot.gameObject.SetActive(v.offer.kind != ShopRewardKind.GemPack);
+            if (activeGemRoot != null) activeGemRoot.gameObject.SetActive(!labelPrice);
 
-            if (v.offer.kind == ShopRewardKind.GemPack)
+            bool adLabel = labelPrice && v.offer.kind == ShopRewardKind.Bundle && v.offer.bundlePriceType == "ad";
+            bool adNow = adLabel || (!labelPrice && IsAdBuyNow(v));
+            SetAdLook(v, adNow);
+            if (adNow)
+            {
+                // Video-ad button: play icon + FREE, with a shine sweep and pulse (see StartIdle)
+                if (activeGemRoot != null) activeGemRoot.gameObject.SetActive(true);
+                v.priceGem.gameObject.SetActive(true);
+                v.priceText.text = "FREE";
+                v.priceText.fontSize = 40f * u;
+                v.priceText.color = Color.white;
+            }
+            else if (labelPrice)
             {
                 v.priceGem.gameObject.SetActive(false);
-                v.priceText.text = v.offer.realMoneyLabel;
+                string price = DisplayPrice(v.offer);
+                v.priceText.text = price;
                 v.priceText.color = Color.white;
+                if (price != null && price.Length > 6) v.priceText.fontSize = price.Length > 9 ? 24f * u : 30f * u;
             }
             else
             {
@@ -1007,6 +1453,12 @@ namespace Siege.Shop
             int i = 0;
             foreach (var c in cells)
             {
+                if (c.offer.kind == ShopRewardKind.Bundle && c.shine != null)
+                {
+                    StartBundleIdle(c, i);
+                    i++;
+                }
+                if (c.adLook) StartAdButtonIdle(c, i);
                 bool daily = c.offer.offerId.StartsWith("daily_");
                 if (daily && c.productHolder != null)
                 {
@@ -1133,13 +1585,26 @@ namespace Siege.Shop
 
             Sfx(clickSound);
 
+            if (offer.kind == ShopRewardKind.Bundle && offer.bundlePriceType != "gems")
+            {
+                OnBundleSpecialBuy(v);
+                return;
+            }
+
             if (offer.kind == ShopRewardKind.GemPack)
             {
-                ShowConfirm(v, "Get " + offer.amount.ToString("N0") + " Gems?", offer.realMoneyLabel, false, () =>
+                ShowConfirm(v, "Get " + offer.amount.ToString("N0") + " Gems?", DisplayPrice(offer), false, () =>
                 {
-                    if (grantGemPacksWithoutPayment) GrantGemPack(v);
-                    else ShowToast("Store not connected yet", new Color(0.45f, 0.2f, 0.25f, 0.95f));
+                    if (FreeTestPurchases) GrantGemPack(v);
+                    else BuyGemPackWithStore(v);
                 });
+                return;
+            }
+
+            // Ad-buyable offers take the ad path instead of gems.
+            if (IsAdBuyNow(v))
+            {
+                OnWatchAdPressed(v);
                 return;
             }
 
@@ -1153,7 +1618,8 @@ namespace Siege.Shop
             switch (offer.kind)
             {
                 case ShopRewardKind.Chest: question = "Buy " + offer.title + "?"; break;
-                case ShopRewardKind.CardCopies: question = "Buy " + offer.amount + "x " + offer.title + "?"; break;
+                case ShopRewardKind.CardCopies: question = (OwnsCard(offer.cardId) ? "Buy " + offer.amount + "x " : "Unlock ") + offer.title + "?"; break;
+                case ShopRewardKind.Bundle: question = "Buy " + offer.title + "?"; break;
                 default: question = "Buy " + offer.amount.ToString("N0") + " Coins?"; break;
             }
 
@@ -1182,6 +1648,7 @@ namespace Siege.Shop
             var offer = v.offer;
             if (!PlayerWallet.TrySpendGems(offer.gemPrice))
             {
+                Siege.Analytics.KoSAnalytics.ShopPurchaseFailed(offer.offerId, "not_enough_gems", offer.gemPrice);
                 NotEnoughGems(v);
                 return;
             }
@@ -1191,7 +1658,16 @@ namespace Siege.Shop
                 purchased.Add(offer.offerId);
                 SaveDailyState();
             }
+            GrantOffer(v);
+        }
 
+        /// <summary>Gives the player what the offer contains. Payment (gems, ad, ...) is handled by the caller.</summary>
+        private void GrantOffer(OfferCellView v)
+        {
+            var offer = v.offer;
+            Siege.Analytics.KoSAnalytics.ShopPurchase(offer.offerId, offer.kind.ToString().ToLowerInvariant(), offer.gemPrice, offer.amount,
+                offer.kind == ShopRewardKind.Chest ? offer.chestType.ToString() :
+                offer.kind == ShopRewardKind.Bundle ? offer.bundleId : offer.cardId);
             Sfx(purchaseSound);
             v.buttonFeedback.Punch();
             v.visual.DOPunchScale(Vector3.one * 0.08f, 0.4f, 6, 0.6f).SetUpdate(true);
@@ -1221,15 +1697,91 @@ namespace Siege.Shop
                     if (reward.power != null) GrantCardCopies(reward.power.cardId, reward.powerCopies);
                     ShowChestReward(offer, reward);
                     break;
+
+                case ShopRewardKind.Bundle:
+                    GrantBundle(v);
+                    break;
+
+                case ShopRewardKind.GemPack: // free gems from a rewarded ad
+                    GrantGemPack(v);
+                    break;
             }
 
             RefreshAllCellStates();
         }
 
-        private void GrantGemPack(OfferCellView v)
+        // ═════════════════════════════ Real money (KoSIAP) ═════════════════════════════
+
+        /// <summary>Only in the editor, and only when the inspector box is ticked. Device builds always pay.</summary>
+        private bool FreeTestPurchases => Application.isEditor && grantGemPacksWithoutPayment;
+
+        /// <summary>Store price in the player's currency once the store answers, else the catalog fallback.</summary>
+        private static string DisplayPrice(ShopOffer o)
         {
+            if (o == null) return "";
+            return string.IsNullOrEmpty(o.iapKey) ? (string.IsNullOrEmpty(o.realMoneyLabel) ? "BUY" : o.realMoneyLabel)
+                                                  : KoSIAP.PriceFor(o.iapKey, o.realMoneyLabel);
+        }
+
+        private void OnStorePricesChanged()
+        {
+            if (this == null) return;
+            RefreshAllCellStates();
+        }
+
+        private float storePurchaseStartedAt = -1f;
+
+        private void BeginStorePurchase()
+        {
+            isBusy = true;
+            storePurchaseStartedAt = Time.unscaledTime;
+        }
+
+        private void EndStorePurchase()
+        {
+            if (this == null) return;
+            isBusy = false;
+            storePurchaseStartedAt = -1f;
+        }
+
+        // Safety net: if the store never answers (killed sheet, lost connection), unlock the shop after 2 minutes.
+        // A payment that still goes through is granted by KoSIAP whenever the store delivers it.
+        private void CheckStorePurchaseTimeout()
+        {
+            if (storePurchaseStartedAt >= 0f && Time.unscaledTime - storePurchaseStartedAt > 120f) EndStorePurchase();
+        }
+
+        private void PurchaseFailed(OfferCellView v, string msg)
+        {
+            if (this == null) return;
+            EndStorePurchase();
+            if (v != null && v.buttonFeedback != null && v.visual != null) v.buttonFeedback.Deny();
+            if (!string.IsNullOrEmpty(msg)) ShowToast(msg, new Color(0.45f, 0.2f, 0.25f, 0.95f));
+        }
+
+        private void BuyGemPackWithStore(OfferCellView v)
+        {
+            BeginStorePurchase();
+            KoSIAP.BuyGems(v.offer.iapKey, v.offer.offerId, v.offer.amount,
+                () => { EndStorePurchase(); if (this != null) GrantGemPack(v, false); },
+                msg => PurchaseFailed(v, msg));
+        }
+
+        private void BuyOfferWithStore(OfferCellView v)
+        {
+            var b = Siege.LiveOps.LiveOpsBridge.FindOffer(v.offer.bundleId);
+            if (b == null) { ShowToast("This offer has ended", new Color(0.45f, 0.2f, 0.25f, 0.95f)); return; }
+            BeginStorePurchase();
+            // The bundle is granted by GrantOfferFromStore (KoSIAP calls it once the payment is confirmed).
+            KoSIAP.BuyOffer(v.offer.iapKey, b, () => EndStorePurchase(), msg => PurchaseFailed(v, msg));
+        }
+
+        private void GrantGemPack(OfferCellView v, bool addCurrency = true)
+        {
+            if (addCurrency) PlayerWallet.AddGems(v.offer.amount);
+            // A store purchase can finish after the page was rebuilt or the scene changed: skip the effects then.
+            if (this == null || v == null || v.visual == null) return;
             gemDisplayHold++;
-            PlayerWallet.AddGems(v.offer.amount);
             Sfx(purchaseSound);
             v.buttonFeedback.Punch();
             SpawnSparkles(v.visual, Vector2.zero, 12, new Color(1f, 0.6f, 1f, 1f));
@@ -2187,6 +2739,855 @@ namespace Siege.Shop
             if (m.HasProperty("_UnderlayOffsetY")) m.SetFloat("_UnderlayOffsetY", -0.9f);
             if (m.HasProperty("_UnderlaySoftness")) m.SetFloat("_UnderlaySoftness", 0.15f);
             return m;
+        }
+
+        // ═════════════════════════════ Watch-ad button look ═════════════════════════════
+
+        private Sprite playIconSprite;
+
+        /// <summary>White round badge with a green play triangle, drawn once at runtime (no extra art needed).</summary>
+        private Sprite PlayIcon
+        {
+            get
+            {
+                if (playIconSprite != null) return playIconSprite;
+                const int N = 96, SS = 3;
+                var tex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                var px = new Color32[N * N];
+                Color ring = new Color(0.10f, 0.42f, 0.12f, 1f), fill = Color.white, tri = new Color(0.16f, 0.62f, 0.18f, 1f);
+                float c = N * 0.5f, rOut = N * 0.48f, rIn = N * 0.42f;
+                // triangle pointing right, optically centred
+                Vector2 a = new Vector2(N * 0.38f, N * 0.27f), b = new Vector2(N * 0.38f, N * 0.73f), d = new Vector2(N * 0.74f, N * 0.5f);
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float r = 0, g = 0, bl = 0, al = 0;
+                    for (int sy = 0; sy < SS; sy++)
+                    for (int sx = 0; sx < SS; sx++)
+                    {
+                        var p = new Vector2(x + (sx + 0.5f) / SS, y + (sy + 0.5f) / SS);
+                        float dist = Vector2.Distance(p, new Vector2(c, c));
+                        Color col = new Color(0, 0, 0, 0);
+                        if (dist <= rOut) col = ring;
+                        if (dist <= rIn) col = fill;
+                        if (dist <= rIn && InTri(p, a, b, d)) col = tri;
+                        r += col.r * col.a; g += col.g * col.a; bl += col.b * col.a; al += col.a;
+                    }
+                    float n = SS * SS;
+                    al /= n;
+                    px[y * N + x] = al > 0f ? new Color(r / n / al, g / n / al, bl / n / al, al) : new Color(0, 0, 0, 0);
+                }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                playIconSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
+                playIconSprite.name = "PlayIcon";
+                return playIconSprite;
+            }
+        }
+
+        private static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+            float d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+            float d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+            bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+            return !(neg && pos);
+        }
+
+        private void SetAdLook(OfferCellView v, bool on)
+        {
+            if (v == null || v.priceGem == null) return;
+            bool was = v.adLook;
+            v.adLook = on;
+            var gemHolder = v.priceGem.transform.parent != null ? v.priceGem.transform.parent.parent as RectTransform : null;
+            if (on && v.adPlay == null && gemHolder != null)
+            {
+                v.adPlay = NewImage("Play", gemHolder, PlayIcon, Color.white, true);
+                Stretch(v.adPlay.rectTransform, -4f * u, -4f * u, -4f * u, -4f * u);
+            }
+            if (v.adPlay != null) v.adPlay.gameObject.SetActive(on);
+            v.priceGem.enabled = !on;
+            if (on && v.adShineClip == null && v.buttonImage != null)
+            {
+                v.adShineClip = NewRect("AdShine", v.buttonImage.rectTransform);
+                Stretch(v.adShineClip, 8f * u, 12f * u, 8f * u, 6f * u);
+                v.adShineClip.gameObject.AddComponent<RectMask2D>();
+                v.adShineClip.SetSiblingIndex(0);
+                var bar = NewImage("Bar", v.adShineClip, null, new Color(1f, 1f, 1f, 0.38f), false);
+                v.adShine = bar.rectTransform;
+                v.adShine.anchorMin = v.adShine.anchorMax = new Vector2(0f, 0.5f);
+                v.adShine.sizeDelta = new Vector2(30f * u, 220f * u);
+                v.adShine.anchoredPosition = new Vector2(-60f * u, 0f);
+                v.adShine.localRotation = Quaternion.Euler(0f, 0f, -24f);
+            }
+            if (v.adShineClip != null) v.adShineClip.gameObject.SetActive(on);
+            if (!on && was && v.priceText != null)
+            {
+                var inner = v.priceText.rectTransform.parent as RectTransform;
+                if (inner != null) { inner.DOKill(); inner.localScale = Vector3.one; }
+            }
+            if (on && !was && isOpen && v.visual != null) StartAdButtonIdle(v, 0);
+        }
+
+        private void StartAdButtonIdle(OfferCellView c, int i)
+        {
+            if (c == null || c.priceText == null) return;
+            var inner = c.priceText.rectTransform.parent as RectTransform;
+            if (inner != null)
+            {
+                inner.DOKill();
+                inner.localScale = Vector3.one;
+                idleTweens.Add(inner.DOScale(1.08f, 0.55f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetDelay(i * 0.15f).SetUpdate(true));
+            }
+            if (c.adShine != null)
+            {
+                var sh = c.adShine;
+                sh.DOKill();
+                var seq = DOTween.Sequence()
+                    .AppendInterval(0.4f + i * 0.35f)
+                    .AppendCallback(() => { if (sh != null) sh.anchoredPosition = new Vector2(-60f * u, 0f); })
+                    .Append(sh.DOAnchorPosX(320f * u, 0.55f).SetEase(Ease.InOutSine))
+                    .AppendInterval(1.8f)
+                    .SetLoops(-1).SetUpdate(true);
+                idleTweens.Add(seq);
+            }
+        }
+
+        // ═════════════════════════════ Bundle reward reveal ═════════════════════════════
+        // Full-screen celebration after a bundle purchase: banner + confetti, every chest is shaken
+        // and opened one by one, then all rewards pop in (coins/gems count up) and COLLECT flies them
+        // to the wallet / Cards tab. Rewards are already granted before this runs.
+
+        private class RevealState { public bool tap; public bool done; }
+
+        private static readonly Color RevealGold = new Color(1f, 0.84f, 0.25f, 1f);
+
+        private void ShowBundleReward(Siege.LiveOps.LiveOpsOffer b, List<ChestRoll> rolls, int totalCoins, bool holdCoins, bool holdGems)
+        {
+            isBusy = true;
+            Image dim;
+            var root = CreatePopupRoot("BundleReward", out dim, 0.9f);
+            // extra dark backing so the shop underneath doesn't compete with the rewards
+            var back = NewImage("Backing", root, null, new Color(0.02f, 0.03f, 0.1f, 0f), false);
+            Stretch(back.rectTransform);
+            back.DOFade(0.75f, 0.25f).SetUpdate(true);
+            var st = new RevealState();
+            var dimBtn = dim.gameObject.AddComponent<Button>();
+            dimBtn.transition = Selectable.Transition.None;
+            dimBtn.onClick.AddListener(() => st.tap = true);
+            StartCoroutine(BundleRevealRoutine(b, rolls, totalCoins, holdCoins, holdGems, root, dim, st));
+        }
+
+        private IEnumerator WaitOrTap(float seconds, RevealState st)
+        {
+            st.tap = false;
+            float end = Time.unscaledTime + seconds;
+            while (Time.unscaledTime < end && !st.tap) yield return null;
+            st.tap = false;
+        }
+
+        private IEnumerator BundleRevealRoutine(Siege.LiveOps.LiveOpsOffer b, List<ChestRoll> rolls, int totalCoins,
+                                                bool holdCoins, bool holdGems, RectTransform root, Image dim, RevealState st)
+        {
+            var stage = NewRect("Stage", root);
+            stage.anchorMin = stage.anchorMax = new Vector2(0.5f, 0.5f);
+            stage.sizeDelta = new Vector2(900f, 1560f) * u;
+
+            var glow = AddGlowAndRays(stage, new Vector2(0f, 300f * u), 760f * u);
+            glow.alpha = 0f;
+
+            var banner = NewText("Banner", stage, "BUNDLE UNLOCKED!", 76f * u, RevealGold, TextAlignmentOptions.Center);
+            banner.rectTransform.anchorMin = banner.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            banner.rectTransform.sizeDelta = new Vector2(880f, 110f) * u;
+            banner.rectTransform.anchoredPosition = new Vector2(0f, -70f * u);
+            banner.enableAutoSizing = true;
+            banner.fontSizeMin = 40f * u;
+            banner.fontSizeMax = 76f * u;
+
+            var sub = NewText("Title", stage, (b.title ?? "").ToUpperInvariant(), 46f * u, Color.white, TextAlignmentOptions.Center);
+            sub.rectTransform.anchorMin = sub.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            sub.rectTransform.sizeDelta = new Vector2(860f, 70f) * u;
+            sub.rectTransform.anchoredPosition = new Vector2(0f, -160f * u);
+            sub.alpha = 0f;
+
+            Sprite heroSprite;
+            if (!bundleHeroSprites.TryGetValue(b.id ?? "", out heroSprite) || heroSprite == null) heroSprite = MakeBundleOffer(b).icon;
+            float heroBox = heroSprite != null && heroSprite == RoyalChest ? 1.45f : 1f; // Master chest PNG has wide margins
+            var hero = NewIcon("Hero", stage, heroSprite, new Vector2(440f, 340f) * u * heroBox);
+            hero.anchoredPosition = new Vector2(0f, 300f * u);
+            var heroImg = hero.GetComponentInChildren<Image>();
+            var heroFit = hero.Find("Fit");
+
+            var hint = NewText("Hint", stage, "", 34f * u, new Color(0.85f, 0.9f, 1f, 1f), TextAlignmentOptions.Center);
+            hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            hint.rectTransform.sizeDelta = new Vector2(800f, 60f) * u;
+            hint.rectTransform.anchoredPosition = new Vector2(0f, 190f * u);
+            hint.alpha = 0f;
+
+            // ── Intro ──
+            Sfx(purchaseSound);
+            SpawnFlash(root);
+            SpawnConfetti(root, 60);
+            banner.rectTransform.localScale = Vector3.zero;
+            hero.localScale = Vector3.zero;
+            hero.anchoredPosition = new Vector2(0f, 700f * u);
+            var intro = DOTween.Sequence().SetUpdate(true).SetTarget(root);
+            intro.Append(banner.rectTransform.DOScale(1f, 0.45f).SetEase(Ease.OutBack, 2.6f));
+            intro.Join(banner.rectTransform.DOPunchRotation(new Vector3(0f, 0f, 6f), 0.6f, 8, 0.5f));
+            intro.Append(DOTween.To(() => sub.alpha, a => sub.alpha = a, 1f, 0.25f));
+            intro.Join(hero.DOScale(1f, 0.35f).SetEase(Ease.OutBack));
+            intro.Join(hero.DOAnchorPosY(300f * u, 0.55f).SetEase(Ease.OutBounce));
+            intro.Join(glow.DOFade(1f, 0.4f));
+            intro.AppendCallback(() => { if (stage != null) SpawnSparkles(stage, new Vector2(0f, 300f * u), 18, null); });
+            var bannerPulse = banner.rectTransform.DOScale(1.05f, 0.7f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo)
+                .SetDelay(0.9f).SetUpdate(true).SetTarget(root);
+            yield return WaitOrTap(1.3f, st);
+            if (root == null) yield break;
+
+            // ── Chests, one by one ──
+            for (int i = 0; i < rolls.Count; i++)
+            {
+                var roll = rolls[i];
+                bool gold = roll.type == ChestType.Gold;
+                Sprite closed = gold ? goldChestSprite : silverChestSprite;
+                Sprite open = ResolveChestOpenSprite(roll.type);
+                if (open == null) open = gold ? goldChestOpenSprite : silverChestOpenSprite;
+
+                hero.DOKill();
+                hero.localRotation = Quaternion.identity;
+                hero.localScale = Vector3.zero;
+                if (heroImg != null && closed != null) { heroImg.sprite = closed; heroImg.preserveAspect = true; }
+                if (heroFit != null) heroFit.localScale = Vector3.one / heroBox;
+                hint.text = (gold ? "GOLD CHEST " : "SILVER CHEST ") + (i + 1) + "/" + rolls.Count;
+                hint.alpha = 1f;
+                hint.rectTransform.DOKill();
+                hint.rectTransform.localScale = Vector3.one * 0.6f;
+                hint.rectTransform.DOScale(1f, 0.3f).SetEase(Ease.OutBack).SetUpdate(true);
+
+                yield return TweenWait(hero.DOScale(1f, 0.45f).SetEase(Ease.OutBounce).SetUpdate(true));
+                if (root == null) yield break;
+                // three escalating shakes
+                for (int k = 0; k < 3; k++)
+                {
+                    float s = 0.08f + k * 0.06f;
+                    hero.DOPunchScale(new Vector3(s, -s, 0f), 0.2f, 10, 0.4f).SetUpdate(true);
+                    yield return TweenWait(hero.DOShakeAnchorPos(0.2f, (6f + k * 7f) * u, 30, 90f, false, false).SetUpdate(true));
+                    if (root == null) yield break;
+                    hero.anchoredPosition = new Vector2(0f, 300f * u);
+                }
+                Sfx(chestOpenSound != null ? chestOpenSound : purchaseSound);
+                PlayChestSystemSound(c => c.PlayOpenChestSound());
+                if (heroImg != null && open != null) heroImg.sprite = open;
+                SpawnFlash(root);
+                SpawnSparkles(stage, hero.anchoredPosition, 26, null);
+                hero.localScale = Vector3.one;
+                hero.DOPunchScale(Vector3.one * 0.3f, 0.5f, 6, 0.6f).SetUpdate(true);
+
+                // what came out of this chest
+                var row = NewRect("ChestRow", stage);
+                row.sizeDelta = new Vector2(860f, 300f) * u;
+                row.anchoredPosition = new Vector2(0f, -120f * u);
+                var popped = new List<RectTransform>();
+                var entries = new List<KeyValuePair<Sprite, string[]>>();
+                entries.Add(new KeyValuePair<Sprite, string[]>(coinStackSprite != null ? coinStackSprite : coinSprite, new[] { "+" + roll.coins.ToString("N0"), "Coins", "0" }));
+                if (roll.army != null) entries.Add(new KeyValuePair<Sprite, string[]>(roll.army.cardSprite, new[] { "x" + roll.armyCopies, roll.army.displayName, "1" }));
+                if (roll.power != null) entries.Add(new KeyValuePair<Sprite, string[]>(roll.power.cardSprite, new[] { "x" + roll.powerCopies, roll.power.displayName, "1" }));
+                float gap = 270f * u;
+                for (int e = 0; e < entries.Count; e++)
+                {
+                    var item = BuildRewardItem(row, entries[e].Key, entries[e].Value[0], entries[e].Value[1],
+                        new Vector2((e - (entries.Count - 1) * 0.5f) * gap, 0f), entries[e].Value[2] == "1");
+                    item.localScale = Vector3.zero;
+                    popped.Add(item);
+                }
+                foreach (var it in popped)
+                {
+                    it.DOScale(1f, 0.35f).SetEase(Ease.OutBack, 2.4f).SetUpdate(true);
+                    it.DOPunchRotation(new Vector3(0f, 0f, 12f), 0.35f, 8, 0.6f).SetUpdate(true);
+                    PlayChestSystemSound(c => c.PlayCardFlipSound());
+                    SpawnSparkles(row, it.anchoredPosition, 8, null);
+                    yield return WaitOrTap(0.22f, st);
+                    if (root == null) yield break;
+                }
+                hint.text = "Tap to continue";
+                yield return WaitOrTap(1.4f, st);
+                if (root == null) yield break;
+                var rowCg = row.gameObject.AddComponent<CanvasGroup>();
+                rowCg.DOFade(0f, 0.2f).SetUpdate(true);
+                row.DOScale(0.8f, 0.2f).SetUpdate(true);
+                yield return WaitOrTap(0.2f, st);
+                if (row != null) { KillTree(row); Destroy(row.gameObject); }
+            }
+            if (root == null) yield break;
+
+            // ── Summary of everything ──
+            hint.alpha = 0f;
+            if (heroImg != null && heroSprite != null) heroImg.sprite = heroSprite;
+            if (heroFit != null) heroFit.localScale = Vector3.one;
+            hero.DOKill();
+            hero.localRotation = Quaternion.identity;
+            hero.DOScale(0.62f, 0.35f).SetEase(Ease.OutBack).SetUpdate(true);
+            hero.DOAnchorPosY(340f * u, 0.35f).SetEase(Ease.OutCubic).SetUpdate(true);
+            banner.text = "YOU GOT";
+
+            var summary = new List<RewardLine>();
+            if (totalCoins > 0) summary.Add(new RewardLine { sprite = coinStackSprite != null ? coinStackSprite : coinSprite, amount = totalCoins, label = "Coins", kind = 1 });
+            if (b.gems > 0) summary.Add(new RewardLine { sprite = gemSprite, amount = b.gems, label = "Gems", kind = 2 });
+            var cardTotals = new Dictionary<string, RewardLine>();
+            Action<CardDefinition, int> addCard = (def, n) =>
+            {
+                if (def == null || n <= 0) return;
+                if (cardTotals.TryGetValue(def.cardId, out var line)) line.amount += n;
+                else { line = new RewardLine { sprite = def.cardSprite, amount = n, label = def.displayName, kind = 3 }; cardTotals[def.cardId] = line; summary.Add(line); }
+            };
+            foreach (var r in rolls) { addCard(r.army, r.armyCopies); addCard(r.power, r.powerCopies); }
+            if (b.cards != null)
+            {
+                var lib = ResolveLibrary();
+                foreach (var cg in b.cards) if (cg != null && lib != null) addCard(lib.GetCard(cg.cardId), Mathf.Max(1, cg.copies));
+            }
+            if (summary.Count > 9) summary.RemoveRange(9, summary.Count - 9);
+
+            var grid = NewRect("Summary", stage);
+            grid.sizeDelta = new Vector2(880f, 760f) * u;
+            grid.anchoredPosition = new Vector2(0f, -200f * u);
+            int cols = summary.Count <= 3 ? Mathf.Max(1, summary.Count) : summary.Count == 4 ? 2 : 3;
+            int rowsN = Mathf.CeilToInt(summary.Count / (float)cols);
+            float scale = rowsN >= 3 ? 0.74f : rowsN == 2 ? 0.9f : 1f;
+            float cw = 280f * u * scale, rh = 340f * u * scale;
+            var counterRT = new RectTransform[summary.Count];
+            for (int idx = 0; idx < summary.Count; idx++)
+            {
+                var line = summary[idx];
+                int r = idx / cols, c = idx % cols;
+                int inRow = Mathf.Min(cols, summary.Count - r * cols);
+                var pos = new Vector2((c - (inRow - 1) * 0.5f) * cw, ((rowsN - 1) * 0.5f - r) * rh);
+                var item = BuildRewardItem(grid, line.sprite, line.kind == 3 ? "x" + line.amount : "+0", line.label, pos, line.kind == 3);
+                item.localScale = Vector3.zero;
+                counterRT[idx] = item;
+                line.item = item;
+            }
+            for (int idx = 0; idx < summary.Count; idx++)
+            {
+                var line = summary[idx];
+                var item = line.item;
+                item.DOScale(scale, 0.35f).SetEase(Ease.OutBack, 2.4f).SetUpdate(true);
+                item.DOPunchRotation(new Vector3(0f, 0f, 10f), 0.35f, 8, 0.6f).SetUpdate(true);
+                SpawnSparkles(grid, item.anchoredPosition, 8, null);
+                if (line.kind == 3) PlayChestSystemSound(c => c.PlayCardFlipSound());
+                else
+                {
+                    var amt = item.Find("Amount") != null ? item.Find("Amount").GetComponent<TextMeshProUGUI>() : null;
+                    if (amt != null)
+                    {
+                        int target = line.amount;
+                        int shown = 0;
+                        DOTween.To(() => shown, x => { shown = x; if (amt != null) amt.text = "+" + x.ToString("N0"); }, target, 0.8f)
+                            .SetEase(Ease.OutCubic).SetUpdate(true).SetTarget(root)
+                            .OnComplete(() => { if (amt != null) amt.rectTransform.DOPunchScale(Vector3.one * 0.25f, 0.3f, 6, 0.6f).SetUpdate(true); });
+                    }
+                    if (coinSound != null) Sfx(coinSound); else PlayChestSystemSound(c => c.PlayCoinTickSound());
+                }
+                yield return WaitOrTap(0.16f, st);
+                if (root == null) yield break;
+            }
+
+            var collect = BuildCollectButton(stage);
+            collect.localScale = Vector3.zero;
+            collect.DOScale(1f, 0.3f).SetEase(Ease.OutBack, 2f).SetUpdate(true)
+                .OnComplete(() => { if (collect != null) collect.DOScale(1.06f, 0.6f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetUpdate(true); });
+            SpawnConfetti(root, 30);
+
+            bool collected = false;
+            Action doCollect = () =>
+            {
+                if (collected || root == null) return;
+                collected = true;
+                bannerPulse.Kill();
+                Sfx(clickSound);
+                PlayChestSystemSound(c => c.PlayCollectSound());
+                var cardsTab = GetNavTab(cardsTabIndex);
+                bool coinFly = false, gemFly = false;
+                foreach (var line in summary)
+                {
+                    if (line.item == null) continue;
+                    var from = line.item.Find("Icon") as RectTransform ?? line.item;
+                    if (line.kind == 1 && holdCoins) { coinFly = true; FlyIcons(coinSprite, from, coinIconRT, 14, 60f * u, () => ReleaseCoinHold()); }
+                    else if (line.kind == 2 && holdGems) { gemFly = true; FlyIcons(gemSprite, from, gemIconRT, 12, 58f * u, () => ReleaseGemHold()); }
+                    else if (line.kind == 3 && cardsTab != null && line.sprite != null) FlyIcons(line.sprite, from, cardsTab, 1, 110f * u, null);
+                    line.item.gameObject.SetActive(false);
+                }
+                if (holdCoins && !coinFly) ReleaseCoinHold();
+                if (holdGems && !gemFly) ReleaseGemHold();
+                st.done = true;
+                ClosePopup(root, dim, stage, () => { isBusy = false; RefreshAllCellStates(); });
+            };
+            collect.GetComponent<Button>().onClick.AddListener(() => doCollect());
+            // Tapping the background once the summary is up also collects.
+            st.tap = false;
+            while (root != null && !st.done)
+            {
+                if (st.tap) { st.tap = false; doCollect(); }
+                yield return null;
+            }
+        }
+
+        private class RewardLine
+        {
+            public Sprite sprite;
+            public int amount;
+            public string label;
+            public int kind; // 1 coins, 2 gems, 3 card
+            public RectTransform item;
+        }
+
+        private IEnumerator TweenWait(Tween t)
+        {
+            if (t == null) yield break;
+            yield return t.WaitForCompletion();
+        }
+
+        private void SpawnConfetti(RectTransform parent, int count)
+        {
+            if (parent == null) return;
+            Color[] palette =
+            {
+                new Color(1f, 0.84f, 0.25f), new Color(0.35f, 0.85f, 1f), new Color(1f, 0.38f, 0.45f),
+                new Color(0.5f, 1f, 0.55f), new Color(0.8f, 0.55f, 1f), Color.white
+            };
+            float w = parent.rect.width > 1f ? parent.rect.width : 1080f * u;
+            float h = parent.rect.height > 1f ? parent.rect.height : 1920f * u;
+            for (int i = 0; i < count; i++)
+            {
+                var img = NewImage("Confetti", parent, roundedSprite, palette[UnityEngine.Random.Range(0, palette.Length)], false);
+                var rt = img.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(UnityEngine.Random.Range(14f, 24f), UnityEngine.Random.Range(26f, 42f)) * u;
+                Vector2 start = new Vector2(UnityEngine.Random.Range(-0.15f, 0.15f) * w, h * 0.18f);
+                rt.anchoredPosition = start;
+                rt.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+                Vector2 burst = start + new Vector2(UnityEngine.Random.Range(-0.5f, 0.5f) * w, UnityEngine.Random.Range(0.1f, 0.38f) * h);
+                Vector2 fall = new Vector2(burst.x + UnityEngine.Random.Range(-120f, 120f) * u, -h * 0.6f);
+                float dur = UnityEngine.Random.Range(1.6f, 2.6f);
+                var seq = DOTween.Sequence().SetUpdate(true);
+                seq.Append(rt.DOAnchorPos(burst, 0.45f).SetEase(Ease.OutCubic));
+                seq.Append(rt.DOAnchorPos(fall, dur).SetEase(Ease.InQuad));
+                seq.Insert(0f, rt.DOLocalRotate(new Vector3(0f, 0f, UnityEngine.Random.Range(360f, 1080f)), 0.45f + dur, RotateMode.FastBeyond360).SetEase(Ease.Linear));
+                seq.Insert(0.45f, rt.DOScaleX(-1f, 0.3f).SetLoops(Mathf.CeilToInt(dur / 0.3f), LoopType.Yoyo).SetEase(Ease.InOutSine));
+                seq.Insert(0.45f + dur * 0.7f, img.DOFade(0f, dur * 0.3f));
+                seq.OnComplete(() => { if (img != null) Destroy(img.gameObject); });
+                seq.SetTarget(rt);
+            }
+        }
+
+        // ═════════════════════════════ Bundle hero cards ═════════════════════════════
+        // Offer packages are shown as full-width "hero" cards: tier colours, rotating rays behind the
+        // reward art, a contents strip, a value sticker, a ribbon, a shine sweep and an end timer.
+
+        private static readonly Color[] BundleBase =
+        {
+            new Color(0.07f, 0.40f, 0.30f, 1f),   // tier 0: emerald
+            new Color(0.27f, 0.15f, 0.58f, 1f),   // tier 1: royal purple
+            new Color(0.58f, 0.24f, 0.05f, 1f)    // tier 2: gold / amber
+        };
+        private static readonly Color[] BundleEdge =
+        {
+            new Color(0.42f, 1f, 0.66f, 1f),
+            new Color(0.80f, 0.62f, 1f, 1f),
+            new Color(1f, 0.83f, 0.28f, 1f)
+        };
+
+        private const float BundleCardHeight = 340f;
+
+        private void BuildBundleCards(List<Siege.LiveOps.LiveOpsOffer> bundles)
+        {
+            // Tier by cost (cheapest = emerald, most expensive = gold), whatever the admin panel order is.
+            var ranked = bundles.OrderBy(BundleCostGems).ToList();
+            foreach (var b in bundles)
+            {
+                int rank = ranked.IndexOf(b);
+                int tier = bundles.Count == 1 ? 2 : Mathf.Clamp(Mathf.RoundToInt(2f * rank / Mathf.Max(1, bundles.Count - 1)), 0, 2);
+                try { BuildBundleCard(b, tier); }
+                catch (Exception e) { Debug.LogWarning("[Shop] bundle card " + b.id + ": " + e.Message); }
+            }
+        }
+
+        private Image RoundedImage(string name, Transform parent, Color color)
+        {
+            var img = NewImage(name, parent, roundedSprite, color, false);
+            if (roundedSprite != null && roundedSprite.border != Vector4.zero) img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        private void BuildBundleCard(Siege.LiveOps.LiveOpsOffer b, int tier)
+        {
+            var offer = MakeBundleOffer(b);
+            Color baseCol = BundleBase[tier], edge = BundleEdge[tier];
+
+            var row = BuildRow(BundleCardHeight);
+            var cell = NewRect("Bundle_" + b.id, row);
+            var cle = cell.gameObject.AddComponent<LayoutElement>();
+            cle.flexibleWidth = 1f;
+            cle.minHeight = cle.preferredHeight = BundleCardHeight * u;
+
+            var visual = NewRect("Visual", cell);
+            Stretch(visual);
+            var group = visual.gameObject.AddComponent<CanvasGroup>();
+
+            // Frame + body
+            var glowBack = NewImage("OuterGlow", visual, glowSprite, new Color(edge.r, edge.g, edge.b, 0.35f), false);
+            Stretch(glowBack.rectTransform, -26f * u, -26f * u, -26f * u, -26f * u);
+            if (glowSprite == null) glowBack.gameObject.SetActive(false);
+            var frame = RoundedImage("Frame", visual, edge);
+            Stretch(frame.rectTransform);
+            var panel = RoundedImage("Panel", visual, baseCol);
+            Stretch(panel.rectTransform, 6f * u, 6f * u, 6f * u, 6f * u);
+
+            var clip = NewRect("Clip", panel.rectTransform);
+            Stretch(clip, 4f * u, 4f * u, 4f * u, 4f * u);
+            clip.gameObject.AddComponent<RectMask2D>();
+            var hi = NewImage("Highlight", clip, null, new Color(1f, 1f, 1f, 0.09f), false);
+            hi.rectTransform.anchorMin = new Vector2(0f, 0.56f); hi.rectTransform.anchorMax = Vector2.one;
+            hi.rectTransform.offsetMin = hi.rectTransform.offsetMax = Vector2.zero;
+            var shade = NewImage("Shade", clip, null, new Color(0f, 0f, 0f, 0.22f), false);
+            shade.rectTransform.anchorMin = Vector2.zero; shade.rectTransform.anchorMax = new Vector2(1f, 0.30f);
+            shade.rectTransform.offsetMin = shade.rectTransform.offsetMax = Vector2.zero;
+            // Diagonal stripes for texture
+            for (int s = 0; s < 6; s++)
+            {
+                var stripe = NewImage("Stripe", clip, null, new Color(1f, 1f, 1f, 0.035f), false);
+                var srt = stripe.rectTransform;
+                srt.anchorMin = srt.anchorMax = new Vector2(0f, 0.5f);
+                srt.sizeDelta = new Vector2(46f * u, 900f * u);
+                srt.anchoredPosition = new Vector2((360f + s * 110f) * u, 0f);
+                srt.localRotation = Quaternion.Euler(0f, 0f, -28f);
+            }
+            // Shine sweep (animated in StartIdle)
+            var shine = NewImage("Shine", clip, null, new Color(1f, 1f, 1f, 0.20f), false);
+            var shrt = shine.rectTransform;
+            shrt.anchorMin = shrt.anchorMax = new Vector2(0f, 0.5f);
+            shrt.sizeDelta = new Vector2(70f * u, 900f * u);
+            shrt.anchoredPosition = new Vector2(-200f * u, 0f);
+            shrt.localRotation = Quaternion.Euler(0f, 0f, -28f);
+
+            var v = new OfferCellView { offer = offer, cell = cell, visual = visual, group = group, panel = panel, shine = shrt };
+            cells.Add(v);
+
+            // Hero art (left)
+            float heroX = 168f * u;
+            v.productHolder = NewRect("ProductHolder", visual);
+            v.productHolder.anchorMin = v.productHolder.anchorMax = new Vector2(0f, 0.5f);
+            v.productHolder.pivot = new Vector2(0.5f, 0.5f);
+            v.productHolder.sizeDelta = new Vector2(280f, 280f) * u;
+            v.productHolder.anchoredPosition = new Vector2(heroX, 4f * u);
+            v.productRestPos = v.productHolder.anchoredPosition;
+            if (glowSprite != null)
+            {
+                var g = NewImage("Glow", v.productHolder, glowSprite, new Color(edge.r, edge.g, edge.b, 0.75f), true);
+                g.rectTransform.anchorMin = g.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                g.rectTransform.sizeDelta = new Vector2(300f, 300f) * u;
+            }
+            if (raysSprite != null)
+            {
+                var rays = NewImage("Rays", v.productHolder, raysSprite, new Color(1f, 0.95f, 0.7f, 0.40f), true);
+                v.rays = rays.rectTransform;
+                v.rays.anchorMin = v.rays.anchorMax = new Vector2(0.5f, 0.5f);
+                v.rays.sizeDelta = new Vector2(400f, 400f) * u;
+            }
+            // Top tier uses the royal (Master) chest art so it never looks like the gold-chest bundle.
+            if (tier >= 2 && RoyalChest != null) offer.icon = RoyalChest;
+            bundleHeroSprites[b.id] = offer.icon;
+            var heroRT = NewIcon("Product", v.productHolder, offer.icon, new Vector2(240f, 220f) * u);
+            heroRT.anchorMin = heroRT.anchorMax = new Vector2(0.5f, 0.5f);
+            v.product = heroRT.GetComponentInChildren<Image>();
+            DecorateBundleHero(v.productHolder, heroRT, tier, b);
+
+            // Sparkles around the hero
+            v.sparkles = new List<RectTransform>();
+            if (sparkleSprite != null)
+            {
+                Vector2[] sp = { new Vector2(-104f, 92f), new Vector2(110f, 70f), new Vector2(96f, -96f) };
+                for (int s = 0; s < sp.Length; s++)
+                {
+                    var spark = NewImage("Sparkle", v.productHolder, sparkleSprite, Color.white, true);
+                    spark.rectTransform.anchorMin = spark.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                    spark.rectTransform.sizeDelta = Vector2.one * (s == 0 ? 46f : 36f) * u;
+                    spark.rectTransform.anchoredPosition = sp[s] * u;
+                    v.sparkles.Add(spark.rectTransform);
+                }
+            }
+
+            // Value sticker (only when the bundle is clearly better than buying the items one by one)
+            int bonus = BundleBonusPercent(b);
+            if (bonus >= 20 && circleSprite != null)
+            {
+                v.sticker = NewRect("ValueSticker", visual);
+                v.sticker.anchorMin = v.sticker.anchorMax = new Vector2(0f, 1f);
+                v.sticker.sizeDelta = new Vector2(118f, 118f) * u;
+                v.sticker.anchoredPosition = new Vector2(72f * u, -70f * u);
+                v.sticker.localRotation = Quaternion.Euler(0f, 0f, 14f);
+                var ring = NewImage("Ring", v.sticker, circleSprite, new Color(0.75f, 0.1f, 0.12f, 1f), true);
+                Stretch(ring.rectTransform);
+                var fill = NewImage("Fill", v.sticker, circleSprite, new Color(1f, 0.84f, 0.18f, 1f), true);
+                Stretch(fill.rectTransform, 6f * u, 6f * u, 6f * u, 6f * u);
+                var st = NewText("Text", v.sticker, "+" + bonus + "%\n<size=60%>VALUE</size>", 36f * u, Color.white, TextAlignmentOptions.Center);
+                Stretch(st.rectTransform, 8f * u, 8f * u, 8f * u, 8f * u);
+                st.lineSpacing = -18f;
+            }
+
+            // Title
+            float left = 330f * u;
+            v.title = NewText("Title", visual, offer.title.ToUpperInvariant(), 50f * u, TitleWhite, TextAlignmentOptions.MidlineLeft);
+            var tr = v.title.rectTransform;
+            tr.anchorMin = new Vector2(0f, 1f); tr.anchorMax = new Vector2(1f, 1f);
+            tr.pivot = new Vector2(0f, 1f);
+            tr.offsetMin = new Vector2(left, -84f * u);
+            tr.offsetMax = new Vector2(-210f * u, -22f * u);
+            v.title.enableAutoSizing = true;
+            v.title.fontSizeMin = 28f * u;
+            v.title.fontSizeMax = 50f * u;
+
+            // Contents strip
+            var strip = NewRect("Contents", visual);
+            strip.anchorMin = new Vector2(0f, 1f); strip.anchorMax = new Vector2(1f, 1f);
+            strip.pivot = new Vector2(0f, 1f);
+            strip.offsetMin = new Vector2(left, -206f * u);
+            strip.offsetMax = new Vector2(-22f * u, -94f * u);
+            var shl = strip.gameObject.AddComponent<HorizontalLayoutGroup>();
+            shl.childAlignment = TextAnchor.MiddleLeft;
+            shl.spacing = 10f * u;
+            shl.childControlWidth = shl.childControlHeight = true;
+            shl.childForceExpandWidth = shl.childForceExpandHeight = false;
+
+            var items = new List<KeyValuePair<Sprite, string>>();
+            if (b.coins > 0) items.Add(new KeyValuePair<Sprite, string>(coinStackSprite != null ? coinStackSprite : coinSprite, ShortNum(b.coins)));
+            if (b.gems > 0) items.Add(new KeyValuePair<Sprite, string>(gemSprite, ShortNum(b.gems)));
+            if (b.silverChests > 0) items.Add(new KeyValuePair<Sprite, string>(silverChestSprite, "x" + b.silverChests));
+            if (b.goldChests > 0) items.Add(new KeyValuePair<Sprite, string>(goldChestSprite, "x" + b.goldChests));
+            if (b.cards != null)
+            {
+                var lib = ResolveLibrary();
+                foreach (var cg in b.cards)
+                {
+                    if (cg == null || string.IsNullOrEmpty(cg.cardId)) continue;
+                    var def = lib != null ? lib.GetCard(cg.cardId) : null;
+                    items.Add(new KeyValuePair<Sprite, string>(def != null ? def.cardSprite : cardsIconSprite, "x" + Mathf.Max(1, cg.copies)));
+                }
+            }
+            float avail = 520f * u;
+            float chipW = Mathf.Min(128f * u, (avail - shl.spacing * Mathf.Max(0, items.Count - 1)) / Mathf.Max(1, items.Count));
+            foreach (var it in items)
+            {
+                var chip = RoundedImage("Chip", strip, new Color(0f, 0f, 0f, 0.30f));
+                AddLayout(chip.rectTransform, chipW, 112f * u);
+                var ic = NewIcon("Icon", chip.rectTransform, it.Key, new Vector2(chipW * 0.62f, 60f * u));
+                ic.anchorMin = ic.anchorMax = new Vector2(0.5f, 1f);
+                ic.anchoredPosition = new Vector2(0f, -38f * u);
+                var amt = NewText("Amount", chip.rectTransform, it.Value, 32f * u, Color.white, TextAlignmentOptions.Center);
+                amt.rectTransform.anchorMin = new Vector2(0f, 0f); amt.rectTransform.anchorMax = new Vector2(1f, 0f);
+                amt.rectTransform.pivot = new Vector2(0.5f, 0f);
+                amt.rectTransform.sizeDelta = new Vector2(-6f * u, 40f * u);
+                amt.rectTransform.anchoredPosition = new Vector2(0f, 4f * u);
+                amt.enableAutoSizing = true;
+                amt.fontSizeMin = 18f * u;
+                amt.fontSizeMax = 32f * u;
+            }
+
+            // Info line (timer / one-time) bottom-left
+            v.infoText = NewText("Info", visual, "", 28f * u, edge, TextAlignmentOptions.MidlineLeft);
+            var ir = v.infoText.rectTransform;
+            ir.anchorMin = ir.anchorMax = new Vector2(0f, 0f);
+            ir.pivot = new Vector2(0f, 0f);
+            ir.sizeDelta = new Vector2(250f * u, 84f * u);
+            ir.anchoredPosition = new Vector2(left, 22f * u);
+            v.infoText.enableAutoSizing = true;
+            v.infoText.fontSizeMin = 18f * u;
+            v.infoText.fontSizeMax = 28f * u;
+            v.hasEnd = Siege.LiveOps.LiveOps.TryParseUtc(b.endsAt, out v.endsUtc);
+            v.infoFallback = !b.repeatable ? "ONE TIME OFFER" : "LIMITED OFFER";
+            UpdateBundleInfo(v);
+
+            // Buy button (shared logic) moved to the bottom-right and made bigger
+            BuildBuyButton(v);
+            var br = v.buttonImage.rectTransform;
+            br.anchorMin = br.anchorMax = new Vector2(1f, 0f);
+            br.pivot = new Vector2(1f, 0f);
+            br.sizeDelta = new Vector2(270f, 86f) * u;
+            br.anchoredPosition = new Vector2(-24f * u, 22f * u);
+
+            // Ribbon (badge from the admin panel) top-right
+            if (v.tag != null)
+            {
+                v.tag.anchorMin = v.tag.anchorMax = new Vector2(1f, 1f);
+                v.tag.pivot = new Vector2(1f, 1f);
+                v.tag.sizeDelta = new Vector2(190f, 46f) * u;
+                v.tag.anchoredPosition = new Vector2(-18f * u, -20f * u);
+                v.tag.localRotation = Quaternion.Euler(0f, 0f, -4f);
+            }
+            RefreshCellState(v);
+        }
+
+        // Higher tiers get a richer pile around the chest so bundles never look alike.
+        private readonly Dictionary<string, Sprite> bundleHeroSprites = new Dictionary<string, Sprite>();
+        private Sprite royalChest, royalChestOpen;
+        private bool royalLoaded;
+        private Sprite RoyalChest { get { LoadRoyalArt(); return royalChest; } }
+        private Sprite RoyalChestOpen { get { LoadRoyalArt(); return royalChestOpen; } }
+        private void LoadRoyalArt()
+        {
+            if (royalLoaded) return;
+            royalLoaded = true;
+            royalChest = Resources.Load<Sprite>("ShopArt/RoyalChest_Closed");
+            royalChestOpen = Resources.Load<Sprite>("ShopArt/RoyalChest_Open");
+        }
+
+        private void DecorateBundleHero(RectTransform holder, RectTransform hero, int tier, Siege.LiveOps.LiveOpsOffer b)
+        {
+            if (holder == null || hero == null || tier <= 0) return;
+            Func<string, Sprite, Vector2, float, bool, RectTransform> add = (name, sprite, pos, size, behind) =>
+            {
+                if (sprite == null) return null;
+                var rt = NewIcon(name, holder, sprite, new Vector2(size, size) * u);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = pos * u;
+                if (behind) rt.SetSiblingIndex(hero.GetSiblingIndex());
+                return rt;
+            };
+            if (tier >= 2)
+            {
+                // Royal pile: coin bag behind, chest in the middle, gems and a coin stack in front.
+                bool royalArt = RoyalChest != null && hero.GetComponentInChildren<Image>() != null && hero.GetComponentInChildren<Image>().sprite == RoyalChest;
+                // The Master chest PNG has wide transparent margins, so it needs a bigger scale.
+                hero.localScale = Vector3.one * (royalArt ? 1.42f : 0.86f);
+                hero.anchoredPosition = new Vector2(6f, royalArt ? 26f : 18f) * u;
+                var bag = add("CoinBag", coinBagSprite, new Vector2(-88f, 22f), 150f, true);
+                if (bag != null) bag.localRotation = Quaternion.Euler(0f, 0f, 10f);
+                add("CoinStack", coinStackSprite != null ? coinStackSprite : coinSprite, new Vector2(-104f, -92f), 96f, false);
+                var g1 = add("Gem", gemSprite, new Vector2(106f, -84f), 86f, false);
+                if (g1 != null) g1.localRotation = Quaternion.Euler(0f, 0f, -12f);
+                var g2 = add("Gem2", gemSprite, new Vector2(112f, 6f), 64f, true);
+                if (g2 != null) g2.localRotation = Quaternion.Euler(0f, 0f, 18f);
+                add("Coin", coinSprite, new Vector2(-40f, -112f), 48f, false);
+            }
+            else
+            {
+                // Middle tier: chest with a gem and a few coins.
+                hero.localScale = Vector3.one * 0.93f;
+                hero.anchoredPosition = new Vector2(-8f, 10f) * u;
+                var g = add("Gem", gemSprite, new Vector2(92f, -72f), 92f, false);
+                if (g != null) g.localRotation = Quaternion.Euler(0f, 0f, -10f);
+                add("Coin", coinSprite, new Vector2(-92f, -82f), 64f, false);
+            }
+        }
+
+        private static string ShortNum(int n)
+        {
+            if (n >= 1000000) return (n / 1000000f).ToString(n % 1000000 == 0 ? "0" : "0.#") + "M";
+            if (n >= 10000) return (n / 1000f).ToString(n % 1000 == 0 ? "0" : "0.#") + "K";
+            return n.ToString("N0");
+        }
+
+        private void UpdateBundleInfo(OfferCellView v)
+        {
+            if (v == null || v.infoText == null) return;
+            if (v.hasEnd)
+            {
+                var left = v.endsUtc - DateTime.UtcNow;
+                if (left.TotalSeconds < 0) left = TimeSpan.Zero;
+                string t = left.TotalDays >= 1 ? (int)left.TotalDays + "d " + left.Hours + "h"
+                         : left.TotalHours >= 1 ? left.Hours + "h " + left.Minutes + "m"
+                         : left.Minutes + "m " + left.Seconds + "s";
+                v.infoText.text = "ENDS IN\n<size=130%>" + t + "</size>";
+            }
+            else v.infoText.text = v.infoFallback;
+        }
+
+        private void UpdateBundleTimers()
+        {
+            foreach (var c in cells) if (c != null && c.hasEnd && c.infoText != null) UpdateBundleInfo(c);
+        }
+
+        // Rough gem value of a bundle, using the shop's own prices (conservative: best coin and gem pack rates).
+        private static float BundleContentGems(Siege.LiveOps.LiveOpsOffer b)
+        {
+            return b.coins / 62.5f + b.gems + b.silverChests * 250f + b.goldChests * 750f;
+        }
+
+        private static float BundleCostGems(Siege.LiveOps.LiveOpsOffer b)
+        {
+            if (b == null) return 0f;
+            if (b.priceType == "gems") return b.gemPrice;
+            if (b.priceType == "real") return ParseUsd(KoSIAP.FallbackPrice(b.productId)) * 200f; // 2000 gems / $9.99
+            return 0f;
+        }
+
+        private static int BundleBonusPercent(Siege.LiveOps.LiveOpsOffer b)
+        {
+            float cost = BundleCostGems(b);
+            if (cost <= 0f) return 0;
+            float ratio = BundleContentGems(b) / cost;
+            return Mathf.FloorToInt((ratio - 1f) * 10f) * 10;
+        }
+
+        private static float ParseUsd(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0f;
+            var sb = new System.Text.StringBuilder();
+            foreach (char ch in s) if (char.IsDigit(ch) || ch == '.') sb.Append(ch);
+            float.TryParse(sb.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f);
+            return f;
+        }
+
+        private void StartBundleIdle(OfferCellView c, int i)
+        {
+            if (c.productHolder != null)
+            {
+                c.productHolder.DOKill();
+                c.productHolder.anchoredPosition = c.productRestPos;
+                idleTweens.Add(c.productHolder.DOAnchorPosY(c.productRestPos.y + 10f * u, 1.3f)
+                    .SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetDelay(i * 0.25f).SetUpdate(true));
+                idleTweens.Add(c.productHolder.DOScale(1.04f, 1.3f)
+                    .SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetDelay(i * 0.25f + 0.65f).SetUpdate(true));
+            }
+            if (c.shine != null)
+            {
+                var sh = c.shine;
+                sh.DOKill();
+                var seq = DOTween.Sequence()
+                    .AppendInterval(0.6f + i * 0.7f)
+                    .AppendCallback(() => { if (sh != null) sh.anchoredPosition = new Vector2(-200f * u, 0f); })
+                    .Append(sh.DOAnchorPosX(1200f * u, 1.0f).SetEase(Ease.InOutSine))
+                    .AppendInterval(2.2f)
+                    .SetLoops(-1).SetUpdate(true);
+                idleTweens.Add(seq);
+            }
+            if (c.sticker != null)
+            {
+                c.sticker.DOKill();
+                c.sticker.localScale = Vector3.one;
+                idleTweens.Add(c.sticker.DOScale(1.1f, 0.55f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetUpdate(true));
+            }
+            if (c.tag != null)
+            {
+                c.tag.DOKill();
+                c.tag.localScale = Vector3.one;
+                idleTweens.Add(c.tag.DOScale(1.07f, 0.7f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetDelay(0.3f).SetUpdate(true));
+            }
+            if (c.sparkles != null)
+            {
+                for (int s = 0; s < c.sparkles.Count; s++)
+                {
+                    var sp = c.sparkles[s];
+                    if (sp == null) continue;
+                    sp.DOKill();
+                    sp.localScale = Vector3.one * 0.2f;
+                    idleTweens.Add(sp.DOScale(1f, 0.6f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetDelay(s * 0.4f).SetUpdate(true));
+                    idleTweens.Add(sp.DOLocalRotate(new Vector3(0f, 0f, 180f), 1.2f, RotateMode.FastBeyond360)
+                        .SetEase(Ease.Linear).SetLoops(-1, LoopType.Incremental).SetUpdate(true));
+                }
+            }
         }
 
         // ═════════════════════════════ UI helpers ═════════════════════════════

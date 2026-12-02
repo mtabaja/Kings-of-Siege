@@ -37,6 +37,7 @@ public class BigFireballEffect : MonoBehaviour
     [SerializeField] private GameObject fireTrailPrefab;
 
     private AudioSource audioSource;
+    private static AudioClip fireballExplosionClip;
     private int playerTeamId = 0;
     private Material fireballMat;
 
@@ -108,6 +109,7 @@ public class BigFireballEffect : MonoBehaviour
             fireTrailPrefab = LoadPrefabByName("FX_Trail_Fire_01");
 #endif
 
+        FireballTargetIndicator.Show(targetCenter, this.blastRadius, this.flightDuration, this.playerTeamId);
         StartCoroutine(LaunchFireballRoutine(targetCenter));
     }
 
@@ -283,10 +285,14 @@ public class BigFireballEffect : MonoBehaviour
         }
 
         // 11. Earth-shattering explosion audio
-        if (explosionAudio != null && audioSource != null)
+        // fireball_explosion.mp3 (Assets/Resources/Audio/Result). Played with no event id so the
+        // big_explosion library folder doesn't replace it; falls back to the old clip if missing.
+        if (fireballExplosionClip == null) fireballExplosionClip = Resources.Load<AudioClip>("Audio/Result/fireball_explosion");
+        AudioClip boom = fireballExplosionClip != null ? fireballExplosionClip : explosionAudio;
+        if (boom != null && audioSource != null)
         {
             audioSource.pitch = 0.88f;
-            KoSAudio.PlayOneShot(audioSource, explosionAudio, 1.0f, "fireball_explode");
+            KoSAudio.PlayOneShot(audioSource, boom, 1.0f, null);
         }
 
         // 12. Devastating AOE Damage & DOTween Airborne Ragdoll Knockback
@@ -419,3 +425,5 @@ public class BigFireballEffect : MonoBehaviour
     }
 
 }
+
+// bust26

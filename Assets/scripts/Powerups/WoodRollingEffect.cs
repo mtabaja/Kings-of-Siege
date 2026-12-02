@@ -125,6 +125,8 @@ public class WoodRollingEffect : MonoBehaviour
         transform.position = spawnPos;
         transform.rotation = Quaternion.LookRotation(straightForward);
 
+        RollingWoodIndicator.Show(spawnPos, straightForward, rollDistance, rollWidth,
+            rollDistance / Mathf.Max(1f, rollSpeed), playerTeam);
         StartCoroutine(RollRoutine(spawnPos, straightForward));
     }
 

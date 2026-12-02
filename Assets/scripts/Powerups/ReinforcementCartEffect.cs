@@ -62,13 +62,16 @@ public class ReinforcementCartEffect : MonoBehaviour
     [SerializeField] public float suspensionFrequency = 16f;
 
     [Tooltip("Max body lean (degrees) into turns.")]
-    [SerializeField] public float maxTurnLean = 6f;
+    [SerializeField] public float maxTurnLean = 12f;
 
     [Tooltip("Max body pitch (degrees) when accelerating or braking.")]
     [SerializeField] public float maxAccelPitch = 4f;
 
     [Tooltip("Max degrees the horse turns ahead of the wagon in curves (horse leads, wagon follows).")]
-    [SerializeField] public float horseLeadAngle = 12f;
+    [SerializeField] public float horseLeadAngle = 20f;
+
+    [Tooltip("Smallest arc radius (m) the cart drives around when moving. Turns are rounded instead of pivoting on the spot.")]
+    [SerializeField, Min(1f)] public float turnRadius = 4f;
 
     [Tooltip("Seconds between dust puffs kicked up behind the wheels at speed (0 = off).")]
     [SerializeField] public float wheelDustInterval = 0.3f;
@@ -458,7 +461,8 @@ public class ReinforcementCartEffect : MonoBehaviour
         yield return new WaitForSeconds(0.3f);
 
         // -------------------------------------------------------------
-        // PHASE 4: RETURN TO THE CASTLE
+        // PHASE 4: LEAVE THE MAP AT AN ANGLE (no U-turn back to the castle)
+        // The wagon curves off about 60 degrees from its drop heading and keeps going straight.
         // -------------------------------------------------------------
         SetHorseRunAnimation(true);
         if (gallopClip != null && audioSource != null)
@@ -467,12 +471,35 @@ public class ReinforcementCartEffect : MonoBehaviour
             audioSource.loop = true;
             audioSource.Play();
         }
+        if (driveAgent != null) driveAgent.enabled = false;
 
-        float returnTime = Vector3.Distance(transform.position, spawnStartPoint) * 1.4f / Mathf.Max(1f, travelSpeed * 1.2f);
-        yield return StartCoroutine(DriveToRoutine(spawnStartPoint, travelSpeed * 1.2f, true, returnTime * 2.5f + 4f));
+        Vector3 dropFwd = Flat(transform.forward).normalized;
+        // Turn away from the castle side, so the exit never heads back toward it
+        Vector3 toCastle = Flat(spawnStartPoint - transform.position);
+        float side = Vector3.Dot(Vector3.Cross(Vector3.up, dropFwd), toCastle) >= 0f ? -1f : 1f;
+        Vector3 exitDir = Quaternion.AngleAxis(60f * side, Vector3.up) * dropFwd;
+        Quaternion startRot = transform.rotation;
+        Quaternion exitRot = Quaternion.LookRotation(exitDir, Vector3.up);
+
+        float exitSpeed = travelSpeed * 1.2f;
+        float elapsed = 0f;
+        float distance = 0f;
+        while (elapsed < 10f && distance < 90f)
+        {
+            float dt = Time.deltaTime;
+            elapsed += dt;
+            currentSpeed = Mathf.MoveTowards(currentSpeed, exitSpeed, 6f * dt);
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 1.6f));
+            transform.rotation = Quaternion.Slerp(startRot, exitRot, k);
+            Vector3 step = transform.forward * (currentSpeed * dt);
+            transform.position += step;
+            distance += step.magnitude;
+            UpdateWheelRotation(currentSpeed * dt);
+            yield return null;
+        }
 
         // -------------------------------------------------------------
-        // PHASE 5: DESPAWN AT THE CASTLE
+        // PHASE 5: DESPAWN (off the map)
         // -------------------------------------------------------------
         SetHorseRunAnimation(false);
         if (audioSource != null) audioSource.Stop();
@@ -568,7 +595,23 @@ public class ReinforcementCartEffect : MonoBehaviour
             }
 
             int ci = Mathf.Clamp(cornerIdx, 0, corners.Count - 1);
-            Vector3 steerDir = Flat(corners[ci] - pos);
+
+            // Corner rounding (pure pursuit): near a corner, aim part-way along the next leg,
+            // so the wagon curves through the bend instead of pivoting at the corner point.
+            Vector3 aim = corners[ci];
+            if (ci + 1 < corners.Count)
+            {
+                float lookAhead = Mathf.Max(3f, Mathf.Abs(currentSpeed) * 0.8f + turnRadius);
+                float toCorner = Flat(corners[ci] - pos).magnitude;
+                if (toCorner < lookAhead)
+                {
+                    Vector3 seg = Flat(corners[ci + 1] - corners[ci]);
+                    float segLen = seg.magnitude;
+                    if (segLen > 0.01f)
+                        aim = corners[ci] + seg / segLen * Mathf.Min(lookAhead - toCorner, segLen);
+                }
+            }
+            Vector3 steerDir = Flat(aim - pos);
             float steerDist = steerDir.magnitude;
 
             // Overshot the final point: arrive rather than loop back
@@ -609,10 +652,14 @@ public class ReinforcementCartEffect : MonoBehaviour
             float yawBefore = transform.eulerAngles.y;
             if (steerDir.sqrMagnitude > 0.05f)
             {
-                float slowBoost = Mathf.Lerp(1.8f, 1f, Mathf.Clamp01(currentSpeed / Mathf.Max(1f, cruiseSpeed)));
                 float blockBoost = (blockedTime > 0.6f || reverseTimer > 0f) ? 2f : 1f;
                 Quaternion targetRot = Quaternion.LookRotation(steerDir);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRot, turnSpeed * slowBoost * blockBoost * dt);
+                // Always gentle: the heading turns on an arc whose radius grows with speed, and
+                // even a slow or stopped cart only turns at a soft rate (no snapping pivots).
+                float rate = turnSpeed * 0.6f * (blockBoost > 1.5f ? 1.3f : 1f);
+                float arcRate = Mathf.Max(Mathf.Abs(currentSpeed), 1.5f) / turnRadius * Mathf.Rad2Deg;
+                rate = Mathf.Min(rate, Mathf.Max(arcRate, 30f));
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRot, rate * dt);
             }
 
             Vector3 moveDir = Flat(transform.forward);
@@ -891,7 +938,9 @@ public class ReinforcementCartEffect : MonoBehaviour
         if (cartRoot == null) return;
 
         float dt = Time.deltaTime;
-        float targetLean = Mathf.Clamp(-yawRate * 0.04f, -maxTurnLean, maxTurnLean);
+        // Body roll follows lateral acceleration (speed x turn rate), so it grows with real turn force.
+        float lateralAccel = currentSpeed * yawRate * Mathf.Deg2Rad;
+        float targetLean = Mathf.Clamp(-lateralAccel * 1.6f, -maxTurnLean, maxTurnLean);
         float targetPitch = Mathf.Clamp(-accel * 0.35f, -maxAccelPitch, maxAccelPitch);
         currentLean = Mathf.Lerp(currentLean, targetLean, 1f - Mathf.Exp(-8f * dt));
         currentPitch = Mathf.Lerp(currentPitch, targetPitch, 1f - Mathf.Exp(-6f * dt));
@@ -910,9 +959,11 @@ public class ReinforcementCartEffect : MonoBehaviour
         // The horse leads into turns and the wagon follows behind it
         if (horseRoot != null)
         {
-            float targetHorseYaw = Mathf.Clamp(yawRate * 0.15f, -horseLeadAngle, horseLeadAngle);
+            float targetHorseYaw = Mathf.Clamp(yawRate * 0.25f, -horseLeadAngle, horseLeadAngle);
             horseYaw = Mathf.Lerp(horseYaw, targetHorseYaw, 1f - Mathf.Exp(-6f * dt));
-            horseRoot.localRotation = originalHorseLocalRot * Quaternion.Euler(0f, horseYaw, 0f);
+            // The horse leans harder into the turn than the wagon, with a slight nose dip under braking
+            float horseRoll = Mathf.Clamp(currentLean * 1.5f, -maxTurnLean * 1.5f, maxTurnLean * 1.5f);
+            horseRoot.localRotation = originalHorseLocalRot * Quaternion.Euler(-currentPitch * 0.5f, horseYaw, horseRoll);
         }
     }
 
@@ -985,6 +1036,9 @@ public class ReinforcementCartEffect : MonoBehaviour
 
     private IEnumerator DeployTroopsWithDismount()
     {
+        // Match decided: the cart does not drop any more troops.
+        if (GameManager.MatchDecided) yield break;
+
         if (seatedSoldiers != null && seatedSoldiers.Length > 0)
         {
             for (int i = 0; i < seatedSoldiers.Length; i++)

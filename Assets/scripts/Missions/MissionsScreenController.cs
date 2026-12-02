@@ -412,12 +412,14 @@ namespace Siege.Missions
 
         private void BuildTabs()
         {
-            float tabW = 291f, gap = 14f;
+            // Three equal tabs centered in the column with clear gaps so they never touch or overlap.
+            float tabW = 280f, gap = 24f;
+            float startX = (REF_W - (3f * tabW + 2f * gap)) * 0.5f;
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
                 var bg = Box(column, TabNames[i] + "Tab", TabInactive);
-                Place(bg.rectTransform, 0, 20 + i * (tabW + gap), 440, tabW, 84);
+                Place(bg.rectTransform, 0, startX + i * (tabW + gap), 440, tabW, 84);
                 tabBgs[i] = bg;
 
                 bool hasIcon = tabIconSprites != null && i < tabIconSprites.Length && tabIconSprites[i] != null;
@@ -425,11 +427,18 @@ namespace Siege.Missions
                 {
                     var ic = NewImage(bg.transform, "Icon", tabIconSprites[i], Color.white);
                     ic.preserveAspect = true;
-                    Place(ic.rectTransform, 0, 18, 12, 60, 60);
+                    Place(ic.rectTransform, 0, 14, 20, 44, 44);
                 }
-                tabLabels[i] = Label(bg.transform, "Label", TabNames[i], i == 2 ? 30f : 38f, TextWhite, TextAlignmentOptions.Center);
+                tabLabels[i] = Label(bg.transform, "Label", TabNames[i], 34f, TextWhite, TextAlignmentOptions.Center);
                 Stretch(tabLabels[i].rectTransform);
-                if (hasIcon) tabLabels[i].rectTransform.offsetMin = new Vector2(70f * u, 0f);
+                tabLabels[i].enableAutoSizing = true;
+                tabLabels[i].fontSizeMin = 18f;
+                tabLabels[i].fontSizeMax = 34f;
+                tabLabels[i].enableWordWrapping = false;
+                tabLabels[i].overflowMode = TextOverflowModes.Truncate;
+                // Keep the label clear of the icon (left) and the tab edge (right).
+                tabLabels[i].rectTransform.offsetMin = new Vector2((hasIcon ? 62f : 10f) * u, 0f);
+                tabLabels[i].rectTransform.offsetMax = new Vector2(-10f * u, 0f);
                 AddButton(bg, () => OnTabClicked(idx));
             }
 
@@ -624,7 +633,8 @@ namespace Siege.Missions
             Place(goal.rectTransform, 0, 156, 20, 520, 62);
 
             var barTrack = Box(row, "BarTrack", new Color(0.01f, 0.04f, 0.16f, 0.95f));
-            Place(barTrack.rectTransform, 0, 156, 98, 520, 40);
+            // Bar stops well short of the Claim button (which starts ~190 from the row's right edge).
+            Place(barTrack.rectTransform, 0, 156, 98, 470, 40);
             rv.fill = Box(barTrack.transform, "Fill", BarBlue);
             Stretch(rv.fill.rectTransform);
             rv.fill.rectTransform.anchorMax = new Vector2(0f, 1f);
@@ -659,9 +669,9 @@ namespace Siege.Missions
 
             // Claim button
             rv.claimLip = Box(row, "ClaimLip", new Color(0.16f, 0.19f, 0.28f, 1f));
-            Place(rv.claimLip.rectTransform, 1, 20, 106, 170, 56);
+            Place(rv.claimLip.rectTransform, 1, 20, 106, 150, 56);
             rv.claimBg = Box(row, "ClaimButton", Grey);
-            Place(rv.claimBg.rectTransform, 1, 20, 100, 170, 56);
+            Place(rv.claimBg.rectTransform, 1, 20, 100, 150, 56);
             var captured = m;
             rv.claimButton = AddButton(rv.claimBg, () => OnClaim(captured, rv.claimBg.rectTransform));
             rv.claimButton.interactable = false;

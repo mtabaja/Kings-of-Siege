@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Role of the signed-in admin, or "" if they are not in the admins list.
+    function role() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role
+        : "";
+    }
+    function signedIn() { return request.auth != null; }
+    function isEditor()   { return signedIn() && role() in ['editor', 'publisher', 'admin']; }
+    function isPublisher(){ return signedIn() && role() in ['publisher', 'admin']; }
+    function isAdminRole(){ return signedIn() && role() == 'admin'; }
+    function isAdminOfPanel() { return signedIn() && role() in ['viewer', 'editor', 'publisher', 'admin']; }
+
+    // Admin roles. Managed in the Firebase console only (no writes from the app).
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // The live config the game reads. Players (anonymous or signed in) can read it, nobody else can write it
+    // except a publisher, who also writes the matching history entry.
+    match /liveops/config {
+      allow read: if true;
+      allow write: if isPublisher() && request.resource.data.keys().hasOnly(['version','json','publishedAt','publishedBy','publishNote'])
+                   && request.resource.data.json is string && request.resource.data.json.size() < 900000;
+    }
+
+    // Draft: editors and above save; the panel's optimistic lock is checked in the app.
+    match /liveops/draft {
+      allow read: if isAdminOfPanel();
+      allow create, update: if isEditor() && request.resource.data.json is string && request.resource.data.json.size() < 900000;
+      allow delete: if false;
+    }
+
+    // Published history: read by any admin, written only by publishers (one doc per version, never changed).
+    match /liveops_history/{version} {
+      allow read: if isAdminOfPanel();
+      allow create: if isPublisher();
+      allow update, delete: if false;
+    }
+
+    // Audit log: append only.
+    match /liveops_audit/{id} {
+      allow read: if isAdminOfPanel();
+      allow create: if isEditor();
+      allow update, delete: if false;
+    }
+
+    // Cloud saves: each player reads and writes only their own document (players/{uid}).
+    match /players/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

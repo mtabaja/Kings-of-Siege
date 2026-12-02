@@ -115,7 +115,7 @@ public class BattleDeckLoader : MonoBehaviour
         if (unitDeck == null || unitDeck.Count == 0) return;
 
         var spawner = FindFirstObjectByType<PeasantButtonSpawner>();
-        var slider = FindFirstObjectByType<SegmentedEnergySliderController>();
+        var slider = SegmentedEnergySliderController.Instance ?? FindFirstObjectByType<SegmentedEnergySliderController>();
         var box = GameObject.Find("box");
         Transform imageContainer = box != null ? box.transform.Find("Image") : null;
 

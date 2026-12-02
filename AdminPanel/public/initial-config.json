@@ -1,0 +1,695 @@
+{
+  "schema": 2,
+  "version": 3,
+  "flags": {
+    "store": true,
+    "offers": true,
+    "ads": true,
+    "missions": true,
+    "dailyRewards": true,
+    "continueStreakOnMiss": false
+  },
+  "missions": [
+    {
+      "id": "daily_play2",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Play 2 battles",
+      "type": "daily",
+      "stat": "matches",
+      "target": 2,
+      "difficulty": "easy",
+      "coinReward": 80,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": true
+    },
+    {
+      "id": "daily_win1",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Win 1 battle",
+      "type": "daily",
+      "stat": "wins",
+      "target": 1,
+      "difficulty": "medium",
+      "coinReward": 150,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": true
+    },
+    {
+      "id": "daily_towers2",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Destroy 2 enemy towers",
+      "type": "daily",
+      "stat": "towersDestroyed",
+      "target": 2,
+      "difficulty": "medium",
+      "coinReward": 180,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": true
+    },
+    {
+      "id": "weekly_win7",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Win 7 battles",
+      "type": "weekly",
+      "stat": "wins",
+      "target": 7,
+      "difficulty": "medium",
+      "coinReward": 500,
+      "gemReward": 0,
+      "chest": "Silver Chest",
+      "adDouble": false
+    },
+    {
+      "id": "weekly_three3",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Earn 3 three-star wins",
+      "type": "weekly",
+      "stat": "threeStarWins",
+      "target": 3,
+      "difficulty": "hard",
+      "coinReward": 600,
+      "gemReward": 20,
+      "chest": "",
+      "adDouble": false
+    },
+    {
+      "id": "weekly_trophies30",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Gain 30 trophies",
+      "type": "weekly",
+      "stat": "trophiesGained",
+      "target": 30,
+      "difficulty": "medium",
+      "coinReward": 400,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": false
+    },
+    {
+      "id": "weekly_bases2",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Destroy 2 enemy castles",
+      "type": "weekly",
+      "stat": "basesDestroyed",
+      "target": 2,
+      "difficulty": "hard",
+      "coinReward": 800,
+      "gemReward": 0,
+      "chest": "Gold Chest",
+      "adDouble": false
+    },
+    {
+      "id": "ach_matches10",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Play 10 battles",
+      "type": "achievement",
+      "stat": "matches",
+      "target": 10,
+      "difficulty": "easy",
+      "coinReward": 200,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": false
+    },
+    {
+      "id": "ach_wins50",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Win 50 battles",
+      "type": "achievement",
+      "stat": "wins",
+      "target": 50,
+      "difficulty": "hard",
+      "coinReward": 1500,
+      "gemReward": 0,
+      "chest": "Gold Chest",
+      "adDouble": false
+    },
+    {
+      "id": "ach_towers100",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Destroy 100 enemy towers",
+      "type": "achievement",
+      "stat": "towersDestroyed",
+      "target": 100,
+      "difficulty": "hard",
+      "coinReward": 1000,
+      "gemReward": 0,
+      "chest": "",
+      "adDouble": false
+    },
+    {
+      "id": "ach_three10",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Earn 10 three-star wins",
+      "type": "achievement",
+      "stat": "threeStarWins",
+      "target": 10,
+      "difficulty": "medium",
+      "coinReward": 500,
+      "gemReward": 30,
+      "chest": "",
+      "adDouble": false
+    },
+    {
+      "id": "ach_bases10",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "goal": "Destroy 10 enemy castles",
+      "type": "achievement",
+      "stat": "basesDestroyed",
+      "target": 10,
+      "difficulty": "medium",
+      "coinReward": 700,
+      "gemReward": 0,
+      "chest": "Silver Chest",
+      "adDouble": false
+    }
+  ],
+  "store": {
+    "refreshHours": 24,
+    "dailyOffers": [
+      {
+        "id": "daily_silver",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "title": "Silver Chest",
+        "kind": "silverChest",
+        "amount": 1,
+        "gemPrice": 250,
+        "adUnlock": true,
+        "adPlacement": "store_item",
+        "adDailyCap": 1
+      },
+      {
+        "id": "daily_gold",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "title": "Gold Chest",
+        "kind": "goldChest",
+        "amount": 1,
+        "gemPrice": 750,
+        "adUnlock": false,
+        "adPlacement": "store_item",
+        "adDailyCap": 0
+      },
+      {
+        "id": "daily_coins",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "title": "Coins x2,000",
+        "kind": "coins",
+        "amount": 2000,
+        "gemPrice": 300,
+        "adUnlock": true,
+        "adPlacement": "store_item",
+        "adDailyCap": 2
+      }
+    ],
+    "cardOffers": [
+      {
+        "id": "card_0",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "cardId": "",
+        "copies": 3,
+        "unlockPrice": 500,
+        "copiesPrice": 300,
+        "adUnlock": true,
+        "adPlacement": "store_card",
+        "adDailyCap": 1
+      },
+      {
+        "id": "card_1",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "cardId": "",
+        "copies": 3,
+        "unlockPrice": 700,
+        "copiesPrice": 400,
+        "adUnlock": false,
+        "adPlacement": "store_card",
+        "adDailyCap": 0
+      },
+      {
+        "id": "card_2",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "cardId": "",
+        "copies": 4,
+        "unlockPrice": 1000,
+        "copiesPrice": 600,
+        "adUnlock": false,
+        "adPlacement": "store_card",
+        "adDailyCap": 0
+      }
+    ],
+    "coinPacks": [
+      {
+        "id": "coins_0",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 5000,
+        "gemPrice": 100,
+        "badge": "",
+        "adUnlock": true,
+        "adPlacement": "store_item",
+        "adDailyCap": 3
+      },
+      {
+        "id": "coins_1",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 15000,
+        "gemPrice": 250,
+        "badge": "Popular",
+        "adUnlock": false,
+        "adPlacement": "store_item",
+        "adDailyCap": 0
+      },
+      {
+        "id": "coins_2",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 50000,
+        "gemPrice": 800,
+        "badge": "Best value",
+        "adUnlock": false,
+        "adPlacement": "store_item",
+        "adDailyCap": 0
+      }
+    ],
+    "gemPacks": [
+      {
+        "id": "gems_0",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 100,
+        "priceLabel": "$0.99",
+        "badge": "",
+        "adUnlock": false,
+        "adPlacement": "store_gems",
+        "adDailyCap": 1,
+        "productId": "basic"
+      },
+      {
+        "id": "gems_1",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 750,
+        "priceLabel": "$4.99",
+        "badge": "Popular",
+        "adUnlock": false,
+        "adPlacement": "store_gems",
+        "adDailyCap": 0,
+        "productId": "silver"
+      },
+      {
+        "id": "gems_2",
+        "enabled": true,
+        "startsAt": "",
+        "endsAt": "",
+        "amount": 2000,
+        "priceLabel": "$9.99",
+        "badge": "Best value",
+        "adUnlock": false,
+        "adPlacement": "store_gems",
+        "adDailyCap": 0,
+        "productId": "gold"
+      }
+    ]
+  },
+  "cards": {
+    "startingUnits": [
+      "swordsman",
+      "spearman",
+      "archer",
+      "axeman"
+    ],
+    "startingPowerups": [
+      "arrow_shower",
+      "fire_arrows",
+      "wood_rolling",
+      "fence"
+    ],
+    "startingCopies": 0,
+    "locked": [
+      {
+        "cardId": "mounted_king",
+        "reason": "event"
+      },
+      {
+        "cardId": "battering_ram",
+        "reason": "arena"
+      }
+    ]
+  },
+  "dailyRewards": [
+    {
+      "day": 1,
+      "kind": "gems",
+      "amount": 500,
+      "bonusGems": 0,
+      "label": "Coins"
+    },
+    {
+      "day": 2,
+      "kind": "gems",
+      "amount": 20,
+      "bonusGems": 0,
+      "label": "Gems"
+    },
+    {
+      "day": 3,
+      "kind": "coins",
+      "amount": 1000,
+      "bonusGems": 0,
+      "label": "Coins"
+    },
+    {
+      "day": 4,
+      "kind": "chestKey",
+      "amount": 1,
+      "bonusGems": 0,
+      "label": "Chest Key"
+    },
+    {
+      "day": 5,
+      "kind": "coins",
+      "amount": 2000,
+      "bonusGems": 0,
+      "label": "Coins"
+    },
+    {
+      "day": 6,
+      "kind": "silverChest",
+      "amount": 1,
+      "bonusGems": 0,
+      "label": "Silver Chest"
+    },
+    {
+      "day": 7,
+      "kind": "goldChest",
+      "amount": 1,
+      "bonusGems": 25,
+      "label": "Gold Chest"
+    }
+  ],
+  "offers": [
+    {
+      "id": "starter_pack",
+      "enabled": false,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Starter Pack",
+      "badge": "New",
+      "coins": 5000,
+      "gems": 100,
+      "silverChests": 1,
+      "goldChests": 0,
+      "cards": [
+        {
+          "cardId": "heavy_knight",
+          "copies": 5
+        }
+      ],
+      "priceType": "gems",
+      "gemPrice": 150,
+      "priceLabel": "",
+      "target": "new",
+      "newPlayerDays": 7,
+      "lowCoinsBelow": 0,
+      "repeatable": false,
+      "productId": ""
+    },
+    {
+      "id": "comeback_coins",
+      "enabled": false,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Coin Rescue",
+      "badge": "",
+      "coins": 3000,
+      "gems": 0,
+      "silverChests": 0,
+      "goldChests": 0,
+      "cards": [],
+      "priceType": "ad",
+      "gemPrice": 0,
+      "priceLabel": "",
+      "target": "lowCoins",
+      "newPlayerDays": 0,
+      "lowCoinsBelow": 1000,
+      "repeatable": true,
+      "productId": ""
+    },
+    {
+      "id": "royal_bundle",
+      "enabled": false,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Royal Bundle",
+      "badge": "Best value",
+      "coins": 20000,
+      "gems": 0,
+      "silverChests": 0,
+      "goldChests": 2,
+      "cards": [
+        {
+          "cardId": "king",
+          "copies": 4
+        },
+        {
+          "cardId": "wizard",
+          "copies": 4
+        }
+      ],
+      "priceType": "gems",
+      "gemPrice": 900,
+      "priceLabel": "",
+      "target": "all",
+      "newPlayerDays": 0,
+      "lowCoinsBelow": 0,
+      "repeatable": true,
+      "productId": ""
+    },
+    {
+      "id": "iap_starter_bundle",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Starter Bundle",
+      "badge": "New player",
+      "coins": 3000,
+      "gems": 150,
+      "silverChests": 1,
+      "goldChests": 0,
+      "cards": [],
+      "priceType": "real",
+      "gemPrice": 0,
+      "priceLabel": "",
+      "productId": "bundle_small",
+      "target": "all",
+      "newPlayerDays": 0,
+      "lowCoinsBelow": 0,
+      "repeatable": false
+    },
+    {
+      "id": "iap_knight_bundle",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Knight Bundle",
+      "badge": "Popular",
+      "coins": 10000,
+      "gems": 500,
+      "silverChests": 0,
+      "goldChests": 1,
+      "cards": [],
+      "priceType": "real",
+      "gemPrice": 0,
+      "priceLabel": "",
+      "productId": "bundle_medium",
+      "target": "all",
+      "newPlayerDays": 0,
+      "lowCoinsBelow": 0,
+      "repeatable": true
+    },
+    {
+      "id": "iap_royal_treasury",
+      "enabled": true,
+      "startsAt": "",
+      "endsAt": "",
+      "title": "Royal Treasury",
+      "badge": "Best value",
+      "coins": 50000,
+      "gems": 2500,
+      "silverChests": 0,
+      "goldChests": 3,
+      "cards": [],
+      "priceType": "real",
+      "gemPrice": 0,
+      "priceLabel": "",
+      "productId": "bundle_large",
+      "target": "all",
+      "newPlayerDays": 0,
+      "lowCoinsBelow": 0,
+      "repeatable": true
+    }
+  ],
+  "ads": {
+    "kill": false,
+    "testMode": true,
+    "globalCooldownSec": 30,
+    "network": {
+      "provider": "admob",
+      "androidAppId": "",
+      "iosAppId": "",
+      "androidRewardedUnit": "",
+      "iosRewardedUnit": ""
+    },
+    "placements": [
+      {
+        "id": "store_item",
+        "enabled": true,
+        "where": "store",
+        "label": "Store items",
+        "cooldownMin": 5,
+        "dailyCap": 10
+      },
+      {
+        "id": "store_card",
+        "enabled": true,
+        "where": "store",
+        "label": "Store cards",
+        "cooldownMin": 30,
+        "dailyCap": 3
+      },
+      {
+        "id": "store_gems",
+        "enabled": true,
+        "where": "store",
+        "label": "Free gems",
+        "cooldownMin": 240,
+        "dailyCap": 1
+      },
+      {
+        "id": "mission_double",
+        "enabled": true,
+        "where": "missions",
+        "label": "Double mission reward",
+        "cooldownMin": 0,
+        "dailyCap": 5
+      },
+      {
+        "id": "daily_double",
+        "enabled": true,
+        "where": "dailyRewards",
+        "label": "Double daily reward",
+        "cooldownMin": 0,
+        "dailyCap": 1
+      },
+      {
+        "id": "offer_unlock",
+        "enabled": true,
+        "where": "offers",
+        "label": "Ad-priced offers",
+        "cooldownMin": 60,
+        "dailyCap": 2
+      }
+    ]
+  },
+  "publishedAt": "2026-11-30T04:48:50.577Z",
+  "publishedBy": "admin",
+  "publishNote": "",
+  "iap": {
+    "enabled": true,
+    "products": [
+      {
+        "id": "basic",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.basic",
+        "androidId": "com.kingsofsiege.basic",
+        "fallbackPrice": "$0.99",
+        "note": "100 gems"
+      },
+      {
+        "id": "silver",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.silver",
+        "androidId": "com.kingsofsiege.silver",
+        "fallbackPrice": "$4.99",
+        "note": "750 gems"
+      },
+      {
+        "id": "gold",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.gold",
+        "androidId": "com.kingsofsiege.gold",
+        "fallbackPrice": "$9.99",
+        "note": "2000 gems"
+      },
+      {
+        "id": "bundle_small",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.bundle_small",
+        "androidId": "com.kingsofsiege.bundle_small",
+        "fallbackPrice": "$1.99",
+        "note": "Small real-money bundle"
+      },
+      {
+        "id": "bundle_medium",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.bundle_medium",
+        "androidId": "com.kingsofsiege.bundle_medium",
+        "fallbackPrice": "$4.99",
+        "note": "Medium real-money bundle"
+      },
+      {
+        "id": "bundle_large",
+        "enabled": true,
+        "iosId": "com.kingsofsiege.bundle_large",
+        "androidId": "com.kingsofsiege.bundle_large",
+        "fallbackPrice": "$19.99",
+        "note": "Large real-money bundle"
+      }
+    ],
+    "seeded": 2
+  }
+}

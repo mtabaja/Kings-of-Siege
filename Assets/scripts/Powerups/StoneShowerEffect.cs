@@ -116,6 +116,7 @@ public class StoneShowerEffect : MonoBehaviour
         if (trailDustPrefab == null)
             trailDustPrefab = LoadPrefabByFilter("FX_Trail_Dust_01 t:Prefab");
 
+        StoneTargetIndicator.Show(center, this.impactRadius, this.flightDuration, this.playerTeamId);
         StartCoroutine(ExecuteStoneThrowRoutine());
     }
 

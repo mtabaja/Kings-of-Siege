@@ -145,7 +145,7 @@ public class PeasantUnitController : MonoBehaviour
         get => powerMultiplier;
         set => powerMultiplier = Mathf.Max(0.1f, value);
     }
-    public float EffectiveAttackDamage => attackDamage * powerMultiplier;
+    public float EffectiveAttackDamage => attackDamage * powerMultiplier * damageBuffFactor;
     public float EffectiveAttackCooldown => attackCooldown / powerMultiplier;
     public float EffectiveHitDelay
     {
@@ -754,6 +754,9 @@ public class PeasantUnitController : MonoBehaviour
     {
         transform.localScale = DeployedScale;
 
+        // Give this unit its special powers based on which character it is (see UnitPowers.cs).
+        Powers = UnitPowers.Attach(this);
+
         // If parented under an objective (such as an archery house/tower), ensure matching team ID
         PeasantObjectiveTarget parentObjective = GetComponentInParent<PeasantObjectiveTarget>();
         if (parentObjective != null && teamId != parentObjective.TeamId)
@@ -893,12 +896,8 @@ public class PeasantUnitController : MonoBehaviour
 
         // Texture based on local player's team: self for friendly, opp for opponent.
         // Use MaterialPropertyBlock so we don't create per-instance Material objects,
-        // which would break GPU instancing/batching and cause GC allocations on every spawn.
-        //
-        // Performance: URP shaders (Lit, SimpleLit, ...) sample _BaseMap and ignore _MainTex, so on
-        // those renderers the block changed nothing visually but still made every unit
-        // incompatible with the SRP Batcher (one slow draw path per unit renderer). Only apply the
-        // block where the material really samples _MainTex (legacy/custom shaders without _BaseMap).
+        // which would cause GC allocations on every spawn.
+        // URP shaders (Lit, SimpleLit, ...) sample _BaseMap, while legacy/custom shaders sample _MainTex.
         Texture targetTexture = isFriendly ? texture_self : (texture_opp != null ? texture_opp : texture_self);
         if (targetTexture != null && unitRenderers != null)
         {
@@ -908,40 +907,45 @@ public class PeasantUnitController : MonoBehaviour
                 Renderer r = unitRenderers[i];
                 if (r == null) continue;
 
-                if (UsesMainTexSampling(r))
+                GetTexturePropertyUsage(r, out bool usesBaseMap, out bool usesMainTex);
+                if (usesBaseMap || usesMainTex)
                 {
                     r.GetPropertyBlock(_mpb);
-                    _mpb.SetTexture("_MainTex", targetTexture);
+                    if (usesBaseMap) _mpb.SetTexture("_BaseMap", targetTexture);
+                    if (usesMainTex) _mpb.SetTexture("_MainTex", targetTexture);
                     r.SetPropertyBlock(_mpb);
                 }
                 else if (r.HasPropertyBlock())
                 {
-                    // Clear any block left from an earlier spawn (pooled units) so SRP Batcher applies.
                     r.SetPropertyBlock(null);
                 }
             }
         }
     }
 
-    // Cached per shader: true if the shader has _MainTex but no _BaseMap (so _MainTex is what it samples).
-    private static readonly Dictionary<Shader, bool> s_mainTexShaderCache = new Dictionary<Shader, bool>();
+    // Cached per shader: bit 0 = has _BaseMap, bit 1 = uses _MainTex (no _BaseMap).
+    private static readonly Dictionary<Shader, int> s_shaderTexPropCache = new Dictionary<Shader, int>();
     private static readonly List<Material> s_sharedMatsScratch = new List<Material>(4);
 
-    private static bool UsesMainTexSampling(Renderer r)
+    private static void GetTexturePropertyUsage(Renderer r, out bool usesBaseMap, out bool usesMainTex)
     {
+        usesBaseMap = false;
+        usesMainTex = false;
         r.GetSharedMaterials(s_sharedMatsScratch);
         for (int m = 0; m < s_sharedMatsScratch.Count; m++)
         {
             Material mat = s_sharedMatsScratch[m];
             if (mat == null || mat.shader == null) continue;
-            if (!s_mainTexShaderCache.TryGetValue(mat.shader, out bool usesMainTex))
+            if (!s_shaderTexPropCache.TryGetValue(mat.shader, out int flags))
             {
-                usesMainTex = mat.HasProperty("_MainTex") && !mat.HasProperty("_BaseMap");
-                s_mainTexShaderCache[mat.shader] = usesMainTex;
+                flags = 0;
+                if (mat.HasProperty("_BaseMap")) flags |= 1;
+                else if (mat.HasProperty("_MainTex")) flags |= 2;
+                s_shaderTexPropCache[mat.shader] = flags;
             }
-            if (usesMainTex) return true;
+            if ((flags & 1) != 0) usesBaseMap = true;
+            if ((flags & 2) != 0) usesMainTex = true;
         }
-        return false;
     }
 
     private void Awake()
@@ -1812,6 +1816,8 @@ public class PeasantUnitController : MonoBehaviour
         }
 
         float finalDamage = EffectiveAttackDamage;
+        // Unit powers (Charge, Brace, Siege Crew...) can scale the outgoing hit.
+        if (Powers != null) finalDamage = Powers.ModifyOutgoingDamage(finalDamage, activeTarget);
 
         // If this unit is an Archer, always launch an arrow projectile to match the bow release animation
         if (unitType == UnitCombatType.Archer)
@@ -1894,7 +1900,42 @@ public class PeasantUnitController : MonoBehaviour
         set => isShieldImmune = value;
     }
 
-    public float EffectiveMoveSpeed => moveSpeed * slowFactor;
+    public float EffectiveMoveSpeed => moveSpeed * slowFactor * speedBuffFactor;
+
+    // ---- Unit powers (see UnitPowers.cs) ----
+    private float speedBuffFactor = 1f;   // from Charge, Rally, Battle Cry, Shield Wall
+    private float damageBuffFactor = 1f;  // from Blessing, Battle Cry
+    private bool suppressHurtReaction = false;
+
+    /// <summary>Powers attached to this unit, or null if it has none.</summary>
+    public UnitPowers Powers { get; private set; }
+    public bool IsSlowed => slowFactor < 0.999f;
+    public float SpeedBuffFactor => speedBuffFactor;
+    public float DamageBuffFactor => damageBuffFactor;
+
+    public void SetSpeedBuff(float factor)
+    {
+        factor = Mathf.Clamp(factor, 0.3f, 2f);
+        if (Mathf.Approximately(factor, speedBuffFactor)) return;
+        speedBuffFactor = factor;
+        if (agent != null && agent.enabled && agent.isOnNavMesh && !isStationary)
+            agent.speed = EffectiveMoveSpeed;
+    }
+
+    public void SetDamageBuff(float factor)
+    {
+        damageBuffFactor = Mathf.Clamp(factor, 0.3f, 3f);
+    }
+
+    /// <summary>
+    /// Damage that does not play the hurt reaction (poison ticks), so units are not stun-locked.
+    /// </summary>
+    public void TakeTickDamage(float amount, PeasantUnitController attacker = null)
+    {
+        suppressHurtReaction = true;
+        try { TakeDamage(amount, attacker); }
+        finally { suppressHurtReaction = false; }
+    }
 
     /// <summary>
     /// Applies a temporary slow effect (e.g. from steel traps).
@@ -1924,7 +1965,7 @@ public class PeasantUnitController : MonoBehaviour
         slowFactor = 1f;
         if (agent != null && agent.isOnNavMesh)
         {
-            agent.speed = moveSpeed;
+            agent.speed = EffectiveMoveSpeed;
         }
         slowRoutine = null;
     }
@@ -1964,6 +2005,8 @@ public class PeasantUnitController : MonoBehaviour
 
         // Apply damage taken multiplier (e.g. Shield Dome reduction)
         amount *= damageTakenMultiplier;
+        // Unit powers on the victim (Shield Wall, Brace) can reduce the hit.
+        if (Powers != null) amount = Powers.ModifyIncomingDamage(amount, attacker);
         if (amount <= 0f) return;
 
         currentHealth = Mathf.Max(0f, currentHealth - amount);
@@ -1973,6 +2016,10 @@ public class PeasantUnitController : MonoBehaviour
             juicyHealthBar.OnTakeDamage(amount);
         }
 
+        // Unit powers on the attacker (Sweep, Volley, Frost, Poison, Chain Lightning) react to the hit.
+        if (attacker != null && attacker != this && attacker.Powers != null)
+            attacker.Powers.OnDealtDamage(this, amount);
+
         if (currentHealth <= 0f)
         {
             Die();
@@ -1981,6 +2028,8 @@ public class PeasantUnitController : MonoBehaviour
 
         if (attacker != null && currentTarget == null && attacker.TeamId != teamId)
             SetTarget(attacker.transform);
+
+        if (suppressHurtReaction) return;
 
         if (hitRoutine != null)
         {
@@ -2564,3 +2613,5 @@ public interface IDamageable
 {
     void TakeDamage(float amount, PeasantUnitController attacker);
 }
+
+// unit-powers v1

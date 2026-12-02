@@ -11,7 +11,7 @@ using DG.Tweening;
 /// Ultra-juicy, high-impact segmented energy/mana bar controller powered by DOTween.
 /// Features:
 /// - Smooth filling with whole-segment gain punch (hexagon pop & counter flash).
-/// - Instant fill drain with fighting-game style ghost lag bar.
+/// - Instant fill drain punch on spend.
 /// - Full-capacity energetic breathing pulse so player never caps elixir.
 /// - Punchy button affordability notifications (cards pop when cost is reached).
 /// - Juicy rejection shake & red flash feedback when tapping unaffordable actions.
@@ -24,9 +24,9 @@ public class SegmentedEnergySliderController : MonoBehaviour
     {
         get
         {
-            if (instance == null)
+            if (instance == null || !instance.isActiveAndEnabled)
             {
-                instance = FindFirstObjectByType<SegmentedEnergySliderController>();
+                instance = FindPreferredController();
             }
             return instance;
         }
@@ -84,9 +84,6 @@ public class SegmentedEnergySliderController : MonoBehaviour
     [Tooltip("The Image component with Image Type = Filled that represents the slider bar.")]
     [SerializeField] private Image fillImage;
 
-    [Tooltip("Secondary ghost fill image placed behind fillImage for drain-lag animation.")]
-    [SerializeField] private Image ghostFillImage;
-
     [Tooltip("TMP Text that displays the current segment count/number (e.g., '0', '1', '2' ... '8').")]
     [SerializeField] private TMP_Text segmentNumberText;
 
@@ -120,7 +117,6 @@ public class SegmentedEnergySliderController : MonoBehaviour
     private int lastWholeSegment = -1;
     private bool isFullEnergyBreathing = false;
     private Tween fullBreathingTween;
-    private Tween ghostDrainTween;
 
     // Resting transforms & colors (precisely cached to guarantee zero drift after shakes)
     private Vector3 origGoldenScale = Vector3.one;
@@ -138,8 +134,10 @@ public class SegmentedEnergySliderController : MonoBehaviour
     private Quaternion origFillRotation = Quaternion.identity;
     private Color origFillColor = Color.white;
     private bool isInitialized = false;
+    private bool hasInitializedController = false;
     private float lastInsufficientFeedbackTime = -1f;
     private const float INSUFFICIENT_FEEDBACK_COOLDOWN = 0.15f;
+    private const float ENERGY_FLOOR_EPSILON = 0.0001f;
 
     public float CurrentEnergy => currentEnergy;
     public int TotalSegments => totalSegments;
@@ -149,15 +147,87 @@ public class SegmentedEnergySliderController : MonoBehaviour
     public IReadOnlyList<EnergyButtonConfig> ButtonConfigs => buttonConfigs;
     public RectTransform GoldenBadgeRect => goldenBadgeRect;
 
+    private static SegmentedEnergySliderController FindPreferredController()
+    {
+        var all = FindObjectsByType<SegmentedEnergySliderController>(FindObjectsSortMode.None);
+        SegmentedEnergySliderController best = null;
+        int bestScore = int.MinValue;
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            var c = all[i];
+            if (c == null || !c.isActiveAndEnabled) continue;
+            int score = ScoreController(c, all);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    private static int ScoreController(SegmentedEnergySliderController c, SegmentedEnergySliderController[] all)
+    {
+        int score = 0;
+        if (c.fillImage != null)
+        {
+            if (c.fillImage.type == Image.Type.Filled) score += 100;
+            if (c.fillImage.sprite != null) score += 50;
+        }
+        if (string.Equals(c.gameObject.name, "slider", StringComparison.OrdinalIgnoreCase)) score += 20;
+        if (c.buttonConfigs != null) score += Mathf.Min(c.buttonConfigs.Count, 12);
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            var other = all[i];
+            if (other != null && other != c && other.transform.IsChildOf(c.transform))
+            {
+                score -= 100;
+                break;
+            }
+        }
+        return score;
+    }
+
+    private int GetWholeSegments(float energy)
+    {
+        return totalSegments > 0 ? Mathf.Clamp(Mathf.FloorToInt(energy + ENERGY_FLOOR_EPSILON), 0, totalSegments) : 0;
+    }
+
     private void Awake()
     {
-        if (instance == null)
+        var all = FindObjectsByType<SegmentedEnergySliderController>(FindObjectsSortMode.None);
+        int myScore = ScoreController(this, all);
+
+        for (int i = 0; i < all.Length; i++)
         {
-            instance = this;
+            var other = all[i];
+            if (other == null || other == this || !other.gameObject.activeInHierarchy) continue;
+
+            // Keep only the single canonical foreground controller so duplicate controllers
+            // on parent/background bars never fight over segmentNumberText or button clicks.
+            int otherScore = ScoreController(other, all);
+            if (otherScore > myScore || (otherScore == myScore && other.hasInitializedController))
+            {
+                enabled = false;
+                Destroy(this);
+                return;
+            }
         }
 
+        if (instance != null && instance != this && instance.hasInitializedController)
+        {
+            enabled = false;
+            Destroy(this);
+            return;
+        }
+
+        instance = this;
+        hasInitializedController = true;
+
         currentEnergy = Mathf.Clamp(startingEnergy, 0f, totalSegments);
-        lastWholeSegment = Mathf.FloorToInt(currentEnergy);
+        lastWholeSegment = GetWholeSegments(currentEnergy);
 
         EnsureComponents();
         CacheRestingVisuals();
@@ -172,6 +242,13 @@ public class SegmentedEnergySliderController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (instance == this)
+        {
+            instance = null;
+        }
+
+        if (!hasInitializedController) return;
+
         for (int i = 0; i < buttonConfigs.Count; i++)
         {
             var cfg = buttonConfigs[i];
@@ -188,17 +265,8 @@ public class SegmentedEnergySliderController : MonoBehaviour
             if (fb.IsActive()) fb.Kill();
         }
 
-        if (ghostDrainTween != null)
-        {
-            Tween gd = ghostDrainTween;
-            ghostDrainTween = null;
-            if (gd.IsActive()) gd.Kill();
-        }
-
         ResetGoldenResting();
         ResetFillResting();
-        if (ghostFillImage != null) ghostFillImage.DOKill();
-        if (ghostFillImage != null) DOTween.Kill(ghostFillImage);
     }
 
     private void CacheRestingVisuals()
@@ -319,7 +387,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
                 SetFullEnergyBreathing(false);
             }
 
-            int currentWhole = Mathf.FloorToInt(currentEnergy);
+            int currentWhole = GetWholeSegments(currentEnergy);
             if (currentWhole > lastWholeSegment)
             {
                 lastWholeSegment = currentWhole;
@@ -340,7 +408,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
     }
 
     /// <summary>
-    /// Ensures Image, Text, Ghost drain bar, and Golden Hexagon references are linked.
+    /// Ensures Image, Text, and Golden Hexagon references are linked.
     /// </summary>
     public void EnsureComponents()
     {
@@ -358,8 +426,6 @@ public class SegmentedEnergySliderController : MonoBehaviour
                 fillImage.fillMethod = Image.FillMethod.Horizontal;
                 fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
             }
-
-            EnsureGhostBar();
         }
 
         if (goldenBadgeRect == null)
@@ -389,46 +455,6 @@ public class SegmentedEnergySliderController : MonoBehaviour
                 segmentNumberText = GetComponentInChildren<TMP_Text>(true);
             }
         }
-    }
-
-    private void EnsureGhostBar()
-    {
-        if (ghostFillImage != null || fillImage == null) return;
-
-        Transform ghostT = fillImage.transform.Find("GhostFill");
-        if (ghostT == null && fillImage.transform.parent != null)
-        {
-            ghostT = fillImage.transform.parent.Find("GhostFill");
-        }
-
-        if (ghostT != null)
-        {
-            ghostFillImage = ghostT.GetComponent<Image>();
-            return;
-        }
-
-        // Dynamically create ghost drain bar placed right behind fillImage
-        GameObject ghostObj = new GameObject("GhostFill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        ghostObj.transform.SetParent(fillImage.transform.parent != null ? fillImage.transform.parent : fillImage.transform, false);
-        ghostObj.transform.SetSiblingIndex(fillImage.transform.GetSiblingIndex());
-
-        RectTransform ghostRt = ghostObj.GetComponent<RectTransform>();
-        RectTransform fillRt = fillImage.rectTransform;
-        ghostRt.anchorMin = fillRt.anchorMin;
-        ghostRt.anchorMax = fillRt.anchorMax;
-        ghostRt.pivot = fillRt.pivot;
-        ghostRt.anchoredPosition = fillRt.anchoredPosition;
-        ghostRt.sizeDelta = fillRt.sizeDelta;
-        ghostRt.localScale = fillRt.localScale;
-
-        ghostFillImage = ghostObj.GetComponent<Image>();
-        ghostFillImage.sprite = fillImage.sprite;
-        ghostFillImage.type = Image.Type.Filled;
-        ghostFillImage.fillMethod = fillImage.fillMethod;
-        ghostFillImage.fillOrigin = fillImage.fillOrigin;
-        ghostFillImage.color = new Color(1f, 0.88f, 0.45f, 0.7f); // warm glowing drain tint
-        ghostFillImage.fillAmount = fillImage.fillAmount;
-        ghostFillImage.raycastTarget = false;
     }
 
     private void SetupButtons()
@@ -488,20 +514,19 @@ public class SegmentedEnergySliderController : MonoBehaviour
 
     /// <summary>
     /// Spends the specified amount of energy (in segment units).
-    /// Triggers juicy drain punch and ghost drain bar lag animation.
+    /// Triggers juicy drain punch animation.
     /// </summary>
     public bool TrySpendEnergy(float cost, Action onSuccess = null)
     {
         if (currentEnergy >= cost)
         {
-            float prevEnergy = currentEnergy;
             currentEnergy -= cost;
             if (currentEnergy < 0f) currentEnergy = 0f;
 
-            lastWholeSegment = Mathf.FloorToInt(currentEnergy);
+            lastWholeSegment = GetWholeSegments(currentEnergy);
             SetFullEnergyBreathing(false);
 
-            PlayEnergySpentJuice(prevEnergy, currentEnergy);
+            PlayEnergySpentJuice();
 
             UpdateUI(false);
             onEnergyChanged?.Invoke(currentEnergy, totalSegments, NormalizedFill);
@@ -535,7 +560,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
     public void AddEnergy(float amount)
     {
         currentEnergy = Mathf.Clamp(currentEnergy + amount, 0f, totalSegments);
-        int newWhole = Mathf.FloorToInt(currentEnergy);
+        int newWhole = GetWholeSegments(currentEnergy);
         if (newWhole > lastWholeSegment)
         {
             lastWholeSegment = newWhole;
@@ -557,16 +582,10 @@ public class SegmentedEnergySliderController : MonoBehaviour
             fillImage.fillAmount = targetFill;
         }
 
-        // When regenerating, keep ghost fill locked to main fill
-        if (ghostFillImage != null && (ghostDrainTween == null || !ghostDrainTween.IsActive()))
-        {
-            ghostFillImage.fillAmount = Mathf.Max(ghostFillImage.fillAmount, targetFill);
-        }
-
         // 2. Update Number Text
         if (segmentNumberText != null)
         {
-            int wholePart = Mathf.FloorToInt(currentEnergy);
+            int wholePart = GetWholeSegments(currentEnergy);
             segmentNumberText.text = string.Format(textFormat, wholePart, totalSegments);
         }
 
@@ -699,30 +718,15 @@ public class SegmentedEnergySliderController : MonoBehaviour
     }
 
     /// <summary>
-    /// Fired when energy is spent. Main fill drops immediately,
-    /// while the ghost bar smoothly catches up after a brief hang.
+    /// Fired when energy is spent.
     /// </summary>
-    private void PlayEnergySpentJuice(float prevEnergy, float newEnergy)
+    private void PlayEnergySpentJuice()
     {
         CacheRestingVisuals();
         ResetGoldenResting();
         ResetFillResting();
 
-        float targetFill = totalSegments > 0 ? Mathf.Clamp01(newEnergy / totalSegments) : 0f;
-
-        // 1. Ghost Drain Bar Lag Animation
-        if (ghostFillImage != null)
-        {
-            ghostFillImage.DOKill();
-            ghostFillImage.fillAmount = totalSegments > 0 ? Mathf.Clamp01(prevEnergy / totalSegments) : targetFill;
-
-            ghostDrainTween = ghostFillImage.DOFillAmount(targetFill, 0.42f)
-                .SetDelay(0.12f)
-                .SetEase(Ease.OutQuad)
-                .SetUpdate(true);
-        }
-
-        // 2. Hexagon badge spend punch (inward squash & rebound)
+        // 1. Hexagon badge spend punch (inward squash & rebound)
         if (goldenBadgeRect != null)
         {
             goldenBadgeRect.DOPunchScale(origGoldenScale * -0.2f, 0.22f, 4, 0.5f)
@@ -731,7 +735,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
                 .OnKill(ApplyGoldenRestingVisuals);
         }
 
-        // 3. Number text spend punch
+        // 2. Number text spend punch
         if (segmentNumberText != null)
         {
             segmentNumberText.transform.DOPunchScale(origTextScale * -0.25f, 0.2f, 4, 0.5f)
@@ -747,7 +751,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
                 });
         }
 
-        // 4. Fill image subtle spend punch
+        // 3. Fill image subtle spend punch
         if (fillImage != null)
         {
             fillImage.rectTransform.DOPunchScale(new Vector3(-0.02f, 0.06f, 0f), 0.2f)
@@ -1012,9 +1016,7 @@ public class SegmentedEnergySliderController : MonoBehaviour
     {
         EnsureComponents();
         CacheRestingVisuals();
-        float prev = currentEnergy;
-        float next = Mathf.Max(0f, currentEnergy - 2f);
-        PlayEnergySpentJuice(prev, next);
+        PlayEnergySpentJuice();
     }
 
     [ContextMenu("Test Juice: Insufficient Energy Rejection Shake")]

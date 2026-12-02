@@ -544,6 +544,8 @@ public class NetworkBattleBridge : MonoBehaviourPunCallbacks, IPunObservable
 
     private void SpawnAuthoritativeUnit(int teamId, int unitIndex)
     {
+        if (GameManager.MatchDecided) return;
+
         FindSpawnPointsIfMissing();
 
         Transform[] points = (teamId == 0) ? team0SpawnPoints : team1SpawnPoints;
@@ -577,6 +579,8 @@ public class NetworkBattleBridge : MonoBehaviourPunCallbacks, IPunObservable
     [PunRPC]
     private void RPC_SpawnPeasantAt(int teamId, int unitIndex, Vector3 spawnPos, Quaternion spawnRot, int netId)
     {
+        if (GameManager.MatchDecided) return;
+
         Debug.Log($"[NetworkBattleBridge] Spawning Team {teamId} Unit {unitIndex} at exact pos {spawnPos} (NetID: {netId})");
         if (playerSpawner != null)
         {
@@ -749,6 +753,80 @@ public class NetworkBattleBridge : MonoBehaviourPunCallbacks, IPunObservable
     private void RPC_TowerCaptured(int towerIndex, int newTeam)
     {
         TowerCombatController.ReceiveNetworkTowerCaptured(towerIndex, newTeam);
+    }
+
+    // ---- Unit power visuals (host -> guest). Gameplay stays on the host; the guest only plays the effects. ----
+
+    public bool IsHostAuthority => isMultiplayerActive && PhotonNetwork.IsMasterClient;
+
+    public int GetPowerNetId(PeasantUnitController c)
+    {
+        if (c == null) return -1;
+        foreach (var kvp in activeUnits) if (kvp.Value == c) return kvp.Key;
+        return -1;
+    }
+
+    private PhotonView PowerView()
+    {
+        if (!isMultiplayerActive || !PhotonNetwork.IsMasterClient) return null;
+        return photonView != null ? photonView : GetComponent<PhotonView>();
+    }
+
+    public void BroadcastPowerFxPlay(string key, Vector3 pos, PeasantUnitController follow)
+    {
+        PhotonView pv = PowerView(); if (pv == null) return;
+        pv.RPC(nameof(RPC_PowerFxPlay), RpcTarget.Others, key, pos, GetPowerNetId(follow));
+    }
+
+    public void BroadcastPowerFxRing(Vector3 pos, float radius, Color color, float duration, PeasantUnitController follow, bool expand, float width)
+    {
+        PhotonView pv = PowerView(); if (pv == null) return;
+        pv.RPC(nameof(RPC_PowerFxRing), RpcTarget.Others, pos, radius, new Vector3(color.r, color.g, color.b), duration, GetPowerNetId(follow), expand, width);
+    }
+
+    public void BroadcastPowerFxBolt(Vector3 a, Vector3 b, Color color, float duration, bool jagged)
+    {
+        PhotonView pv = PowerView(); if (pv == null) return;
+        pv.RPC(nameof(RPC_PowerFxBolt), RpcTarget.Others, a, b, new Vector3(color.r, color.g, color.b), duration, jagged);
+    }
+
+    public void BroadcastPowerAnim(PeasantUnitController unit)
+    {
+        PhotonView pv = PowerView(); if (pv == null) return;
+        int id = GetPowerNetId(unit);
+        if (id >= 0) pv.RPC(nameof(RPC_PowerAnim), RpcTarget.Others, id);
+    }
+
+    [PunRPC]
+    private void RPC_PowerFxPlay(string key, Vector3 pos, int followId)
+    {
+        PeasantUnitController f = null;
+        if (followId >= 0) activeUnits.TryGetValue(followId, out f);
+        UnitPowerFx.PlayRemote(key, pos, f != null ? f.transform : null);
+    }
+
+    [PunRPC]
+    private void RPC_PowerFxRing(Vector3 pos, float radius, Vector3 rgb, float duration, int followId, bool expand, float width)
+    {
+        PeasantUnitController f = null;
+        if (followId >= 0) activeUnits.TryGetValue(followId, out f);
+        UnitPowerFx.RingRemote(pos, radius, new Color(rgb.x, rgb.y, rgb.z), duration, f != null ? f.transform : null, expand, width);
+    }
+
+    [PunRPC]
+    private void RPC_PowerFxBolt(Vector3 a, Vector3 b, Vector3 rgb, float duration, bool jagged)
+    {
+        UnitPowerFx.BoltRemote(a, b, new Color(rgb.x, rgb.y, rgb.z), duration, jagged);
+    }
+
+    [PunRPC]
+    private void RPC_PowerAnim(int netId)
+    {
+        if (activeUnits.TryGetValue(netId, out PeasantUnitController u) && u != null && !u.IsDead)
+        {
+            Animator an = u.GetComponentInChildren<Animator>();
+            if (an != null) { an.ResetTrigger(u.AttackTriggerName); an.SetTrigger(u.AttackTriggerName); }
+        }
     }
 
     #endregion

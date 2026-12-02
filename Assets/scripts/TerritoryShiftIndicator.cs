@@ -50,7 +50,6 @@ public class TerritoryShiftIndicator : MonoBehaviour
 
     [Header("What it shows")]
     public bool showGroundSweep = true;
-    public bool showFloatingLabel = true;
     public bool playSound = true;
     [Tooltip("How far back from the new border the chevrons travel, as a fraction of the battlefield length.")]
     [Range(0.01f, 0.2f)] public float chevronTravel = 0.05f;
@@ -98,6 +97,18 @@ public class TerritoryShiftIndicator : MonoBehaviour
     private readonly List<Material> chevronMats = new List<Material>();
     private Material stripMat, glowMat, edgeMat;
 
+    // Extra flair: a light glint sweeping along the line, an energy wall rising off it,
+    // an impact wave rolling ahead of it, and embers drifting up from it.
+    private Transform glintQuad, curtainQuad, burstQuad;
+    private Material glintMat, curtainMat, burstMat, emberMat;
+    private struct Ember { public Transform t; public MeshRenderer r; public Vector3 pos, vel; public float life, maxLife, size; }
+    private Ember[] embers;
+    private MaterialPropertyBlock emberBlock;
+    private float frameDt, emberAccum;
+    private int burstEmbers;
+    private Color emberColor = Color.white;
+    private static Sprite emberSprite, curtainSprite;
+
     // Screen visuals.
     private Canvas canvas;
     private RectTransform labelRoot, pill, arrowRect;
@@ -125,6 +136,10 @@ public class TerritoryShiftIndicator : MonoBehaviour
         DestroyMat(ref stripMat);
         DestroyMat(ref glowMat);
         DestroyMat(ref edgeMat);
+        DestroyMat(ref glintMat);
+        DestroyMat(ref curtainMat);
+        DestroyMat(ref burstMat);
+        DestroyMat(ref emberMat);
         for (int i = 0; i < chevronMats.Count; i++)
         {
             var m = chevronMats[i];
@@ -154,6 +169,7 @@ public class TerritoryShiftIndicator : MonoBehaviour
 
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         animTime += dt;
+        frameDt = dt;
 
         // Only during live play. Any other time the indicator must not be on screen.
         if (game == null) game = FindFirstObjectByType<GameManager>();
@@ -228,8 +244,11 @@ public class TerritoryShiftIndicator : MonoBehaviour
 
         Build();
         ApplyStyle();
+        if (embers != null)
+            for (int i = 0; i < embers.Length; i++) embers[i].life = 0f;
+        emberAccum = 0f;
+        burstEmbers = 18;
         if (worldRoot != null) worldRoot.gameObject.SetActive(showGroundSweep);
-        if (labelRoot != null) labelRoot.gameObject.SetActive(showFloatingLabel);
 
         if (playSound)
         {
@@ -302,7 +321,6 @@ public class TerritoryShiftIndicator : MonoBehaviour
     private void Hide()
     {
         if (worldRoot != null) worldRoot.gameObject.SetActive(false);
-        if (labelRoot != null) labelRoot.gameObject.SetActive(false);
     }
 
     // ───────────────────────────── Layout ─────────────────────────────
@@ -348,24 +366,59 @@ public class TerritoryShiftIndicator : MonoBehaviour
                 SetMatAlpha(stripMat, 0.7f * a);
             }
 
+            float flash = 1f - Mathf.Clamp01(visibleTime / 0.45f);   // one bright kick as the push lands
+
             // Soft glow hugging the new border line.
             if (glowQuad != null)
             {
                 float pulse = 0.78f + 0.22f * Mathf.Sin(animTime * 7.5f);
                 glowQuad.localPosition = new Vector3(0f, y + 0.01f, liveZ);
-                glowQuad.localScale = new Vector3(w * 1.04f, Mathf.Max(1.8f, unit * 0.025f), 1f);
-                SetMatAlpha(glowMat, 0.42f * a * pulse);
+                glowQuad.localScale = new Vector3(w * 1.04f, Mathf.Max(0.3f, unit * 0.004f) * (1f + 2.5f * flash), 1f);
+                SetMatAlpha(glowMat, (0.42f * pulse + 0.55f * flash) * a);
             }
 
             // Bright bar on the new border line, heavier than the arena's own frontline bar.
             if (edgeBar != null)
             {
-                float t = Mathf.Max(arena.borderThickness * 1.9f, unit * 0.007f);
+                float t = Mathf.Max(arena.borderThickness * 0.25f, unit * 0.001f);
                 float grow = Mathf.LerpUnclamped(0.2f, 1f, EaseOutBack(intro, 2.1f));
                 edgeBar.localPosition = new Vector3(0f, y + 0.02f, liveZ);
                 edgeBar.localScale = new Vector3((w + t) * Mathf.Clamp01(grow), t, t);
-                SetMatAlpha(edgeMat, a);
+                SetMatAlpha(edgeMat, a * (0.85f + 0.15f * Mathf.Sin(animTime * 23f)));
             }
+
+            // A bright glint racing along the border line, over and over.
+            if (glintQuad != null)
+            {
+                float gp = Mathf.Repeat(animTime / 0.95f, 1f);
+                float gx = Mathf.Lerp(-w * 0.62f, w * 0.62f, gp);
+                float edgeFade = Mathf.Clamp01((w * 0.5f - Mathf.Abs(gx)) / (w * 0.15f));
+                glintQuad.localPosition = new Vector3(gx, y + 0.025f, liveZ);
+                glintQuad.localScale = new Vector3(w * 0.24f, Mathf.Max(0.35f, unit * 0.0035f), 1f);
+                SetMatAlpha(glintMat, 0.9f * a * edgeFade);
+            }
+
+            // A translucent energy wall standing on the border, growing up as the push lands.
+            if (curtainQuad != null)
+            {
+                float h = Mathf.Max(1.2f, unit * 0.016f) * Mathf.LerpUnclamped(0.3f, 1f, EaseOutBack(intro, 1.6f));
+                curtainQuad.localPosition = new Vector3(0f, y + h * 0.5f, liveZ);
+                curtainQuad.localScale = new Vector3(w, h, 1f);
+                float shimmer = 0.8f + 0.2f * Mathf.Sin(animTime * 5.3f);
+                SetMatAlpha(curtainMat, (0.32f * shimmer + 0.3f * flash) * a);
+            }
+
+            // Impact wave rolling out ahead of the border when the push begins.
+            if (burstQuad != null)
+            {
+                float bp = Mathf.Clamp01(visibleTime / 0.6f);
+                float dist = Mathf.Max(2f, unit * 0.05f) * (1f - (1f - bp) * (1f - bp));
+                burstQuad.localPosition = new Vector3(0f, y + 0.015f, liveZ + toLive * dist);
+                burstQuad.localScale = new Vector3(w * 1.02f, Mathf.Max(0.5f, unit * 0.006f) * (1f + bp * 2f), 1f);
+                SetMatAlpha(burstMat, 0.75f * alpha * (1f - bp) * (1f - bp));
+            }
+
+            TickEmbers(a, liveZ, y, w, unit, toLive);
 
             // One centred column of chevrons chasing the border, evenly spaced so they read as a flow
             // rather than a blanket. Side-by-side lanes just merge into a bright smear.
@@ -389,7 +442,60 @@ public class TerritoryShiftIndicator : MonoBehaviour
             }
         }
 
-        if (showFloatingLabel && labelRoot != null) LayoutLabel(a, liveZ);
+    }
+
+    private void TickEmbers(float a, float liveZ, float y, float w, float unit, float toLive)
+    {
+        if (embers == null) return;
+        float dt = frameDt;
+        if (cam == null || !cam.isActiveAndEnabled)
+            cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+        Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
+
+        int spawn = 0;
+        if (phase == Phase.Active)
+        {
+            emberAccum += dt * 26f;
+            spawn = (int)emberAccum;
+            emberAccum -= spawn;
+        }
+        spawn += burstEmbers;
+        burstEmbers = 0;
+
+        float scale = unit / 144f;
+        float baseSize = Mathf.Max(0.25f, unit * 0.0035f);
+        for (int i = 0; i < embers.Length; i++)
+        {
+            ref Ember e = ref embers[i];
+            if (e.t == null) continue;
+            if (e.life <= 0f && spawn > 0)
+            {
+                spawn--;
+                e.maxLife = e.life = Random.Range(0.55f, 1.15f);
+                e.pos = new Vector3(Random.Range(-w * 0.48f, w * 0.48f), y + 0.05f, liveZ + Random.Range(-0.3f, 0.3f));
+                e.vel = new Vector3(Random.Range(-0.4f, 0.4f), Random.Range(1.6f, 3.4f), toLive * Random.Range(0.3f, 1.2f)) * scale;
+                e.size = baseSize * Random.Range(0.6f, 1.4f);
+            }
+            if (e.life <= 0f)
+            {
+                if (e.r.enabled) e.r.enabled = false;
+                continue;
+            }
+            e.life -= dt;
+            e.vel.y *= 1f - dt * 0.6f;
+            e.pos += e.vel * dt;
+            float k = Mathf.Clamp01(e.life / e.maxLife);
+            float s = e.size * (0.4f + 0.6f * k);
+            e.t.localPosition = e.pos;
+            e.t.rotation = face;
+            e.t.localScale = new Vector3(s, s, s);
+            Color c = emberColor;
+            c.a = Mathf.Clamp01(a * Mathf.Min(1f, (1f - k) * 6f) * Mathf.Min(1f, k * 2.5f));
+            emberBlock.SetColor("_BaseColor", c);
+            emberBlock.SetColor("_Color", c);
+            e.r.SetPropertyBlock(emberBlock);
+            e.r.enabled = true;
+        }
     }
 
     /// <summary>Floats the ribbon label over the middle of the border line.</summary>
@@ -460,6 +566,11 @@ public class TerritoryShiftIndicator : MonoBehaviour
         // Light enough to read against the claimed ground under them, not so light they blow it out.
         Color chevColor = Color.Lerp(accent, Color.white, 0.45f);
         for (int i = 0; i < chevronMats.Count; i++) SetBase(chevronMats[i], chevColor, 0.5f);
+        SetBase(glintMat, Color.Lerp(bright, Color.white, 0.6f), 1f);
+        SetBase(curtainMat, bright, 0.5f);
+        SetBase(burstMat, Color.Lerp(bright, Color.white, 0.3f), 1f);
+        SetBase(emberMat, Color.white, 1f);
+        emberColor = Color.Lerp(bright, Color.white, 0.35f);
 
         if (titleText != null)
         {
@@ -518,16 +629,15 @@ public class TerritoryShiftIndicator : MonoBehaviour
         // during play) keeps the GameObjects but empties these lists, which would otherwise leave the
         // chevrons orphaned and frozen for the rest of the session.
         bool intact = worldRoot != null && stripQuad != null && glowQuad != null && edgeBar != null
-                      && canvas != null && labelRoot != null
-                      && chevrons.Count > 0 && chevronMats.Count == chevrons.Count;
+                      && chevrons.Count > 0 && chevronMats.Count == chevrons.Count
+                      && glintQuad != null && curtainQuad != null && burstQuad != null && embers != null;
         if (intact) return;
 
         if (worldRoot != null) Destroy(worldRoot.gameObject);
-        if (canvas != null) Destroy(canvas.gameObject);
         worldRoot = null;
-        canvas = null;
         chevrons.Clear();
         chevronMats.Clear();
+        embers = null;
 
         MakeSprites();
         LoadArt();
@@ -538,12 +648,31 @@ public class TerritoryShiftIndicator : MonoBehaviour
         worldRoot.localRotation = Quaternion.identity;
 
         stripMat = GroundMaterial(stripSprite != null ? stripSprite.texture : null, "TerritoryStripMat", 3002);
-        glowMat = GroundMaterial(glowSprite != null ? glowSprite.texture : null, "TerritoryGlowMat", 3003);
+        Texture glowTex = glowSprite != null ? glowSprite.texture : null;
+        glowMat = GroundMaterial(glowTex, "TerritoryGlowMat", 3003, false, true);
+        glintMat = GroundMaterial(glowTex, "TerritoryGlintMat", 3006, false, true);
+        burstMat = GroundMaterial(glowTex, "TerritoryBurstMat", 3006, false, true);
+        curtainMat = GroundMaterial(curtainSprite != null ? curtainSprite.texture : null, "TerritoryCurtainMat", 3007, false, true);
+        emberMat = GroundMaterial(emberSprite != null ? emberSprite.texture : null, "TerritoryEmberMat", 3008, false, true);
         edgeMat = GroundMaterial(null, "TerritoryEdgeMat", 3004, true);
 
         stripQuad = MakeQuad("Claimed Ground", stripMat);
         glowQuad = MakeQuad("Border Glow", glowMat);
         edgeBar = MakeBar("Border Edge", edgeMat);
+        burstQuad = MakeQuad("Impact Wave", burstMat);
+        glintQuad = MakeQuad("Border Glint", glintMat);
+        curtainQuad = MakeQuad("Energy Wall", curtainMat);
+        curtainQuad.localRotation = Quaternion.identity;   // stands upright on the border line
+
+        emberBlock = new MaterialPropertyBlock();
+        embers = new Ember[40];
+        for (int i = 0; i < embers.Length; i++)
+        {
+            var et = MakeQuad("Ember " + i, emberMat);
+            var er = et.GetComponent<MeshRenderer>();
+            er.enabled = false;
+            embers[i] = new Ember { t = et, r = er };
+        }
 
         // One material each, so they can fade independently as they travel.
         Texture chevTex = chevronSprite != null ? chevronSprite.texture : null;
@@ -553,8 +682,6 @@ public class TerritoryShiftIndicator : MonoBehaviour
             chevronMats.Add(m);
             chevrons.Add(MakeQuad("Push Chevron " + i, m));
         }
-
-        BuildLabel();
 
         worldRoot.gameObject.SetActive(false);
     }
@@ -676,7 +803,7 @@ public class TerritoryShiftIndicator : MonoBehaviour
     }
 
     /// <summary>Transparent, unlit, always-on-top-of-the-ground material, same setup as BattleSceneSetup's.</summary>
-    private static Material GroundMaterial(Texture tex, string matName, int queue, bool emissive = false)
+    private static Material GroundMaterial(Texture tex, string matName, int queue, bool emissive = false, bool additive = false)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
         if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -695,13 +822,13 @@ public class TerritoryShiftIndicator : MonoBehaviour
             mat.DisableKeyword("_ALPHATEST_ON");
             mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_DstBlend", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
         }
         else if (shader.name == "Standard")
         {
             mat.SetFloat("_Mode", 3f);
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_DstBlend", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
             mat.SetInt("_ZWrite", 0);
             mat.EnableKeyword("_ALPHABLEND_ON");
         }
@@ -761,11 +888,13 @@ public class TerritoryShiftIndicator : MonoBehaviour
 
     private static void MakeSprites()
     {
-        if (whiteSprite != null) return;
+        if (whiteSprite != null && emberSprite != null) return;
         whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
         stripSprite = ClaimStrip(64);
         glowSprite = SoftBand(64);
         chevronSprite = Chevron(96);
+        emberSprite = SoftDot(64);
+        curtainSprite = Curtain(128, 64);
     }
 
     private static Texture2D NewTex(int w, int h) =>
@@ -813,6 +942,47 @@ public class TerritoryShiftIndicator : MonoBehaviour
                 float u = Mathf.Abs((x + 0.5f) / size * 2f - 1f);
                 float sides = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.78f, 1f, u));
                 px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(band * sides));
+            }
+        }
+        return Finish(tex, px);
+    }
+
+    /// <summary>Round spark with a hot core.</summary>
+    private static Sprite SoftDot(int size)
+    {
+        var tex = NewTex(size, size);
+        var px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            float dy = (y + 0.5f) / size * 2f - 1f;
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f;
+                float r2 = dx * dx + dy * dy;
+                float a = Mathf.Exp(-r2 * 5f) * 0.7f + Mathf.Exp(-r2 * 30f) * 0.7f;
+                a *= Mathf.Clamp01((1f - Mathf.Sqrt(r2)) * 4f);
+                px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+            }
+        }
+        return Finish(tex, px);
+    }
+
+    /// <summary>Upright wall of light: bright at the base (V = 0), fading upward, with soft vertical streaks.</summary>
+    private static Sprite Curtain(int w, int h)
+    {
+        var tex = NewTex(w, h);
+        var px = new Color[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            float v = (y + 0.5f) / h;
+            float up = Mathf.Pow(1f - v, 1.8f) + Mathf.Exp(-v * h / 2.5f) * 0.5f;
+            for (int x = 0; x < w; x++)
+            {
+                float xs = (x + 0.5f) / w;
+                float u = Mathf.Abs(xs * 2f - 1f);
+                float sides = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.8f, 1f, u));
+                float streak = 0.7f + 0.3f * Mathf.Sin(xs * 37f) * Mathf.Sin(xs * 13f + 1.7f);
+                px[y * w + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(up * sides * streak));
             }
         }
         return Finish(tex, px);

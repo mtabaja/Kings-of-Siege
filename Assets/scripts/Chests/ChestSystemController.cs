@@ -196,6 +196,9 @@ namespace Siege.Chests
             }
 
             if (sidePanelTimerText.text != text) sidePanelTimerText.text = text;
+
+            // Feeds the Smart Return popup: a chest that finished its timer is "ready".
+            Siege.SmartReturn.SmartReturnRules.SetChestReady(active != null && active.CurrentState == ChestSlotState.Ready);
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -580,6 +583,7 @@ namespace Siege.Chests
         /// </summary>
         public void StartChestOpening(ChestSlotUI slot)
         {
+            KoSChestAds.MarkOpened();   // counts chests for the every-5th-chest ad
             currentActiveSlot = slot;
             currentOpeningConfig = slot.Config ?? GetConfig(slot.Type);
             isOpeningSequencePlaying = false;
@@ -1338,6 +1342,7 @@ namespace Siege.Chests
         private void CommitRewardsToPlayerProfile(ChestReward reward)
         {
             if (reward == null) return;
+            Siege.Analytics.KoSAnalytics.ChestOpened(currentActiveSlot != null ? currentActiveSlot.Type.ToString() : "unknown", reward.coins, reward.armyCardName, reward.armyCopies);
 
             // 1. Add coins
             int prevCoins = GetSavedCoins();

@@ -1,0 +1,187 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5f162acfe8a65d419534848b84cd5eb, type: 3}
+  m_Name: UnitPowerFxLibrary
+  m_EditorClassIdentifier: 
+  entries:
+  - key: charge_hit
+    prefab: {fileID: 8145502431507700120, guid: 000832214335ffd4782827d2a4510f4a, type: 3}
+    scale: 0.8
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.05
+  - key: charge_text
+    prefab: {fileID: 6889676053574524597, guid: 1244a9e4f6193654989497ad418a287b, type: 3}
+    scale: 0.6
+    lifetime: 1.5
+    minInterval: 0.6
+    yOffset: 1.6
+  - key: charge_dust
+    prefab: {fileID: 2790453049482571525, guid: c4af6be39e87b634d9e26d8ce65b529b, type: 3}
+    scale: 0.7
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.05
+  - key: overrun_hit
+    prefab: {fileID: 1758473627833946668, guid: 9b21333b068a5084ba09535839bee3c8, type: 3}
+    scale: 0.7
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.8
+  - key: brace_hit
+    prefab: {fileID: 3153472991145048103, guid: 3407e378c048bb5438424b28c7740b48, type: 3}
+    scale: 0.6
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.9
+  - key: shield_up
+    prefab: {fileID: 1289543790355709915, guid: b99922c2f59b1a542bdd06ae8bee47ae, type: 3}
+    scale: 0.7
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.9
+  - key: shield_hold
+    prefab: {fileID: 1289543790355709915, guid: b99922c2f59b1a542bdd06ae8bee47ae, type: 3}
+    scale: 0.6
+    lifetime: 4
+    minInterval: 0
+    yOffset: 0.9
+  - key: shield_block
+    prefab: {fileID: 6287953604210959080, guid: 5156d6689efbccb4991059f3a5755566, type: 3}
+    scale: 0.5
+    lifetime: 1.2
+    minInterval: 0
+    yOffset: 1
+  - key: volley_hit
+    prefab: {fileID: 6823302871133167919, guid: 3138a83bedbd6ad4481ba0b061da2eb6, type: 3}
+    scale: 0.6
+    lifetime: 1.2
+    minInterval: 0
+    yOffset: 0.9
+  - key: sweep
+    prefab: {fileID: 8915312667134092580, guid: 8a43d9f68490c374a93a9e8085555c02, type: 3}
+    scale: 0.65
+    lifetime: 1.2
+    minInterval: 0
+    yOffset: 0.7
+  - key: heal_target
+    prefab: {fileID: 9017484664307500583, guid: 1245b8d2997d5b34fb1637be70a7eb05, type: 3}
+    scale: 0.45
+    lifetime: 1.6
+    minInterval: 1.2
+    yOffset: 0.1
+  - key: bless_aura
+    prefab: {fileID: 7155335147208632822, guid: 97c43495f80a3244fad1301dfafbe252, type: 3}
+    scale: 0.9
+    lifetime: 2.5
+    minInterval: 2
+    yOffset: 0.05
+  - key: bless_target
+    prefab: {fileID: 2944396702758532163, guid: e190bf97c041e58448af6b043116cba0, type: 3}
+    scale: 0.6
+    lifetime: 2
+    minInterval: 0.5
+    yOffset: 1.6
+  - key: frost_hit
+    prefab: {fileID: 4924508274929071776, guid: 0edef91621bb6b34384ccc9dbb98729c, type: 3}
+    scale: 0.5
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.9
+  - key: frost_text
+    prefab: {fileID: 8433079331162208932, guid: 3b7e489cc13dac144b93495cf5b38349, type: 3}
+    scale: 0.45
+    lifetime: 1.5
+    minInterval: 1.5
+    yOffset: 1.7
+  - key: lightning_hit
+    prefab: {fileID: 2965222256817593503, guid: a164e676dbbd6e54587237e619372c98, type: 3}
+    scale: 0.7
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 1
+  - key: lightning_shock
+    prefab: {fileID: 1171201465392465800, guid: 4aa9f30a28a77224ba84b2a2c334c71b, type: 3}
+    scale: 0.65
+    lifetime: 1.2
+    minInterval: 0
+    yOffset: 0.6
+  - key: battlecry
+    prefab: {fileID: 7155335147208632822, guid: 97c43495f80a3244fad1301dfafbe252, type: 3}
+    scale: 1
+    lifetime: 1.6
+    minInterval: 2
+    yOffset: 0.05
+  - key: battlecry_text
+    prefab: {fileID: 2883797502249945402, guid: 1e54877675f6e4a46ad7ca7c4d7a5bf6, type: 3}
+    scale: 0.6
+    lifetime: 1.5
+    minInterval: 1
+    yOffset: 2
+  - key: battlecry_target
+    prefab: {fileID: 2944396702758532163, guid: e190bf97c041e58448af6b043116cba0, type: 3}
+    scale: 0.6
+    lifetime: 1.2
+    minInterval: 0
+    yOffset: 1
+  - key: rally
+    prefab: {fileID: 7053385775836331393, guid: 354b6251e950209409c75ab984acf000, type: 3}
+    scale: 0.8
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 0.6
+  - key: crew_repair
+    prefab: {fileID: 496913248247719083, guid: c483142edbf33dc4d9014c13724a0175, type: 3}
+    scale: 0.6
+    lifetime: 1.5
+    minInterval: 0
+    yOffset: 1
+  - key: ring_cry
+    prefab: {fileID: 5435998012328932994, guid: d8703a33a4eb0b84a875202fde23e8f7, type: 3}
+    scale: 0.3
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.05
+  - key: ring_shield
+    prefab: {fileID: 3744133877081091469, guid: a2a060732547fe64581bb0cb3c2bdf1d, type: 3}
+    scale: 0.45
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.05
+  - key: ring_charge
+    prefab: {fileID: 496913248247719083, guid: c483142edbf33dc4d9014c13724a0175, type: 3}
+    scale: 0.3
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.05
+  - key: ring_lightning
+    prefab: {fileID: 952961124639765284, guid: 1095a5c9f65bfbe4383f63d5d1886c65, type: 3}
+    scale: 0.3
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.1
+  - key: ring_crew
+    prefab: {fileID: 496913248247719083, guid: c483142edbf33dc4d9014c13724a0175, type: 3}
+    scale: 0.25
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.05
+  - key: ring_default
+    prefab: {fileID: 8500920156052182585, guid: 830e92a3f95c4b04caf8edd648aed9bd, type: 3}
+    scale: 0.3
+    lifetime: 1
+    minInterval: 0
+    yOffset: 0.05
+  ringTexture: {fileID: 2800000, guid: a0b77b3cfe92a174e82c48936951c8f5, type: 3}
+  pulseTexture: {fileID: 2800000, guid: d22dd282ce7c3874d954fa2e7893991b, type: 3}
+  glowTexture: {fileID: 2800000, guid: 3b8dc5e143e5ce748bbbb8cca21399cf, type: 3}
+  ringBrightness: 1

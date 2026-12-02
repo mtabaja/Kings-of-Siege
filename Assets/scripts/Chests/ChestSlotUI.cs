@@ -286,7 +286,7 @@ namespace Siege.Chests
                 buttonImage.sprite = readyButtonSprite;
 
             if (buttonText != null)
-                buttonText.text = "Ready";
+                buttonText.text = KoSChestAds.ReadyNeedsAd ? "Watch Ad" : "Ready";   // every 3rd chest opens after an ad
 
             if (timerText != null)
                 timerText.text = $"{UnlockHours}h";
@@ -438,7 +438,7 @@ namespace Siege.Chests
             switch (currentState)
             {
                 case ChestSlotState.Ready:
-                    ChestSystemController.Instance.StartChestOpening(this);
+                    KoSChestAds.Open(this);              // every 3rd chest: ad first (free if no ad can play)
                     break;
 
                 case ChestSlotState.Waiting:
@@ -452,8 +452,8 @@ namespace Siege.Chests
                     break;
 
                 case ChestSlotState.Unlocking:
-                    // Instant Speed-Up / Instant Unlock for testing
-                    CompleteUnlockImmediately();
+                    // Up to 3 times a day: watch an ad to double the chest's speed. (Editor/dev builds still have keys 1-3 to finish instantly.)
+                    KoSChestAds.OfferSpeedUp(this);
                     break;
             }
         }
@@ -516,6 +516,32 @@ namespace Siege.Chests
                 readySeq.Append(rectTransform.DOScale(authoredScale * 1.20f, 0.18f).SetEase(Ease.OutBack, 1.4f));
                 readySeq.Append(rectTransform.DOScale(authoredScale, 0.18f).SetEase(Ease.OutBounce));
             }
+        }
+
+        /// <summary>RV_Chest_Speed reward: the chest now opens twice as fast (remaining time halved).</summary>
+        public void ApplySpeedUp()
+        {
+            if (currentState != ChestSlotState.Unlocking) return;
+            double left = (unlockEndTime - DateTime.UtcNow).TotalSeconds;
+            if (left <= 2) { CompleteUnlockImmediately(); return; }
+            unlockEndTime = DateTime.UtcNow.AddSeconds(left * 0.5);
+            SetState(ChestSlotState.Unlocking, unlockEndTime);
+
+            if (ChestSystemController.Instance != null) ChestSystemController.Instance.PlayCollectSound();
+            if (backglowImage != null)
+            {
+                backglowImage.DOKill();
+                backglowImage.color = new Color(0.45f, 0.95f, 1f, 1f);
+                backglowImage.DOFade(0.35f, 0.6f).SetEase(Ease.OutQuad);
+            }
+            if (rectTransform != null)
+            {
+                rectTransform.DOKill();
+                rectTransform.anchoredPosition = authoredPos;
+                rectTransform.localScale = authoredScale;
+                rectTransform.DOPunchScale(authoredScale * 0.18f, 0.45f, 6, 0.5f);
+            }
+            Siege.LiveOps.AdPromptUI.Toast("Chest speed doubled!  Opens in " + GetCountdownText());
         }
 
         /// <summary>Remaining unlock time in the same format the slot shows (HH:MM:SS or MM:SS).</summary>

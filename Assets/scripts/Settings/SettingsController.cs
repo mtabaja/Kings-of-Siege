@@ -533,12 +533,20 @@ namespace Siege.Settings
             foot.gameObject.AddComponent<CanvasGroup>();
             sections.Add(foot);
 
-            BigButton(foot, 0f, 0.333f, art.buttonBlue, new Color(0.2f, 0.45f, 0.95f), null, "CREDITS", OpenCredits);
-            BigButton(foot, 0.333f, 0.667f, art.buttonBlue, new Color(0.2f, 0.45f, 0.95f), null, "TUTORIAL", ReplayTutorial);
-            BigButton(foot, 0.667f, 1f, art.buttonRed, new Color(0.9f, 0.25f, 0.2f), null, "DEFAULTS", ResetDefaults);
+            BigButton(foot, 0f, 0.25f, art.buttonBlue, new Color(0.2f, 0.45f, 0.95f), null, "ACCOUNT", OpenAccount);
+            BigButton(foot, 0.25f, 0.5f, art.buttonBlue, new Color(0.2f, 0.45f, 0.95f), null, "CREDITS", OpenCredits);
+            BigButton(foot, 0.5f, 0.75f, art.buttonBlue, new Color(0.2f, 0.45f, 0.95f), null, "TUTORIAL", ReplayTutorial);
+            BigButton(foot, 0.75f, 1f, art.buttonRed, new Color(0.9f, 0.25f, 0.2f), null, "DEFAULTS", ResetDefaults);
 
             var ver = Box(foot, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0, P(44)), "Version");
             Fill(ver, "Kings of Siege  -  v" + Application.version, 24, DimBlue, TextAlignmentOptions.Center, true);
+        }
+
+        /// <summary>Opens the login / account screen (Siege.Auth.KoSLoginScreen): sign in, cloud save status, sign out.</summary>
+        private void OpenAccount()
+        {
+            Close();
+            Siege.Auth.KoSLoginScreen.OpenAccount();
         }
 
         /// <summary>Closes Settings and starts the onboarding tutorial again (Siege.Tutorial.KoSTutorial).</summary>
@@ -1427,3 +1435,5 @@ namespace Siege.Settings
         }
     }
 }
+
+// bust
