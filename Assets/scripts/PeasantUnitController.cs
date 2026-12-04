@@ -594,6 +594,14 @@ public class PeasantUnitController : MonoBehaviour
     public string UnitName => unitName;
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
+
+    /// <summary>Squad deployment: applies Level 1 card stats to this unit. Values of 0 or less keep the prefab value.</summary>
+    public void ApplyCardStats(float hp, float damagePerHit, float attackInterval)
+    {
+        if (hp > 0f) { maxHealth = hp; currentHealth = hp; }
+        if (damagePerHit > 0f) attackDamage = damagePerHit;
+        if (attackInterval > 0f) attackCooldown = attackInterval;
+    }
     public bool IsDead => isDead;
     public UnitState CurrentState => currentState;
     public Transform CurrentTarget => currentTarget;

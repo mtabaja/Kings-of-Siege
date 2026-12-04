@@ -17,6 +17,15 @@ namespace Siege.Cards
         public CardType cardType;
         public CardRarity rarity;
         public int elixirCost = 3;
+        [Header("Squad Deployment (Level 1 stats, per unit)")]
+        [Tooltip("Independent units spawned by one deployment. Used only when squad deployment is on.")]
+        [Min(1)] public int spawnCount = 1;
+        [Tooltip("Level 1 HP of each spawned unit. 0 keeps the prefab value.")]
+        public float baseHP = 0f;
+        [Tooltip("Level 1 damage per hit of each spawned unit. 0 keeps the prefab value.")]
+        public float damagePerHit = 0f;
+        [Tooltip("Seconds between attacks. 0 keeps the prefab value.")]
+        public float attackInterval = 0f;
 
         [Header("Visuals")]
         public Sprite cardSprite;

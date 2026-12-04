@@ -30,6 +30,30 @@ public class PeasantButtonSpawner : MonoBehaviour
     [Header("NavMesh")]
     [SerializeField, Min(0.1f)] private float navMeshSampleDistance = 3f;
 
+    // Squad deployment (set by BattleDeckLoader from the card library; off = one unit per card).
+    private bool useSquadDeployment = false;
+    private int[] squadCounts;
+    private float[] squadHP, squadDamage, squadInterval;
+    private bool[] squadLine;
+    private GameObject lastSpawned;
+    private const float SquadSpacing = 1.2f;
+
+    public void SetSquadConfig(bool enabled, int[] counts, float[] hp, float[] damage, float[] interval, bool[] lineFormation)
+    {
+        useSquadDeployment = enabled;
+        squadCounts = counts; squadHP = hp; squadDamage = damage; squadInterval = interval; squadLine = lineFormation;
+    }
+
+    private static T At<T>(T[] arr, int i, T fallback) => arr != null && i >= 0 && i < arr.Length ? arr[i] : fallback;
+
+    private static Vector3 FormationOffset(int count, int i, bool line, float s)
+    {
+        if (count <= 1) return Vector3.zero;
+        if (count == 4 && !line) return new Vector3((i % 2 == 0 ? -0.5f : 0.5f) * s, 0f, (i < 2 ? 0.5f : -0.5f) * s); // 2x2
+        float spread = count == 3 ? s * 1.25f : s;                                                              // archers spread apart
+        return new Vector3((i - (count - 1) * 0.5f) * spread, 0f, 0f);                                          // side by side / line
+    }
+
     private float nextSpawnTime;
     private int currentSpawnIndex = 0;
 
@@ -95,7 +119,28 @@ public class PeasantButtonSpawner : MonoBehaviour
             spawnPos = hit.position;
         }
 
-        SpawnAtExactLocation(targetTeam, index, spawnPos, targetSpawnPoint.rotation, 0);
+        bool isMultiplayer = NetworkBattleBridge.Instance != null && NetworkBattleBridge.Instance.IsMultiplayer;
+        if (!useSquadDeployment || isMultiplayer)
+        {
+            SpawnAtExactLocation(targetTeam, index, spawnPos, targetSpawnPoint.rotation, 0);
+            return;
+        }
+
+        // Squad deployment: elixir was already paid once by the button; spawn N independent units in formation.
+        int count = Mathf.Max(1, At(squadCounts, index, 1));
+        bool line = At(squadLine, index, false);
+        Quaternion rot = targetSpawnPoint.rotation;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 p = spawnPos + rot * FormationOffset(count, i, line, SquadSpacing);
+            if (NavMesh.SamplePosition(p, out NavMeshHit squadHit, navMeshSampleDistance, NavMesh.AllAreas)) p = squadHit.position;
+
+            lastSpawned = null;
+            SpawnAtExactLocation(targetTeam, index, p, rot, 0);
+            if (lastSpawned == null) continue;
+            var unit = lastSpawned.GetComponentInChildren<PeasantUnitController>();
+            if (unit != null) unit.ApplyCardStats(At(squadHP, index, 0f), At(squadDamage, index, 0f), At(squadInterval, index, 0f));
+        }
     }
 
     /// <summary>
@@ -111,6 +156,7 @@ public class PeasantButtonSpawner : MonoBehaviour
         if (peasantPrefabs[index] == null) return;
 
         GameObject spawned = Instantiate(peasantPrefabs[index], exactPos, exactRot);
+        lastSpawned = spawned;
 
         PeasantUnitController controller = spawned.GetComponentInChildren<PeasantUnitController>();
         bool isMachine = (controller != null && controller.IsMachine) ||

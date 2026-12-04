@@ -12,6 +12,11 @@ namespace Siege.Cards
     [CreateAssetMenu(fileName = "CardLibrary", menuName = "Kings of Siege/Card Library")]
     public class CardLibrary : ScriptableObject
     {
+        [Header("Squad Deployment (test toggle)")]
+        [Tooltip("OFF = one unit per card (old behaviour). ON = each card spawns its spawnCount units with the Level 1 squad stats. Single-player only for now.")]
+        [SerializeField] private bool useSquadDeployment = false;
+        public bool UseSquadDeployment => useSquadDeployment;
+
         [Header("All Cards")]
         [SerializeField] private List<CardDefinition> cards = new List<CardDefinition>();
 

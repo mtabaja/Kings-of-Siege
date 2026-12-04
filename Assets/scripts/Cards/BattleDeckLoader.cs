@@ -182,6 +182,21 @@ public class BattleDeckLoader : MonoBehaviour
         if (spawner != null)
         {
             spawner.SetPeasantPrefabs(unitPrefabs);
+
+            // Squad deployment config from card data (off by default in CardLibrary).
+            int n = unitPrefabs.Length;
+            var counts = new int[n]; var hp = new float[n]; var dmg = new float[n]; var iv = new float[n]; var line = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                var def = library != null ? library.GetCard(unitDeck[i]) : null;
+                if (def == null) { counts[i] = 1; continue; }
+                counts[i] = Mathf.Max(1, def.spawnCount);
+                hp[i] = def.baseHP; dmg[i] = def.damagePerHit; iv[i] = def.attackInterval;
+                line[i] = def.cardId == "spearman";
+            }
+            bool squadsOn = library != null && library.UseSquadDeployment;
+            spawner.SetSquadConfig(squadsOn, counts, hp, dmg, iv, line);
+            if (squadsOn) Debug.Log("<color=#00FF99>[BattleDeckLoader] Squad deployment ON.</color>");
         }
 
         Debug.Log($"<color=#00FF99>[BattleDeckLoader] Successfully loaded {unitPrefabs.Length} battle units into PeasantButtonSpawner and HUD.</color>");
