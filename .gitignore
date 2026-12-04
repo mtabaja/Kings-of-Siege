@@ -131,3 +131,12 @@ crashlytics-build.properties
 Thumbs.db
 desktop.ini
 0.backup
+
+# Firebase app config (kept local)
+Assets/google-services.json
+Assets/google-services.json.meta
+Assets/GoogleService-Info.plist
+Assets/GoogleService-Info.plist.meta
+Assets/StreamingAssets/google-services-desktop.json
+Assets/StreamingAssets/google-services-desktop.json.meta
+Assets/Plugins/Android/FirebaseApp.androidlib/res/values/google-services.xml
