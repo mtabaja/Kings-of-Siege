@@ -154,8 +154,36 @@ public class PeasantButtonSpawner : MonoBehaviour
         if (peasantPrefabs == null || peasantPrefabs.Length == 0) return;
         if (index < 0 || index >= peasantPrefabs.Length) index = 0;
         if (peasantPrefabs[index] == null) return;
+        SpawnPrefabExact(targetTeam, peasantPrefabs[index], exactPos, exactRot, netId);
+    }
 
-        GameObject spawned = Instantiate(peasantPrefabs[index], exactPos, exactRot);
+    /// <summary>
+    /// Online: spawns a unit by CARD ID (not deck slot), so every device spawns the same card
+    /// whatever its own deck is. Applies the card's Level 1 squad stats when squad deployment is on.
+    /// </summary>
+    public void SpawnCardExact(int targetTeam, string cardId, Vector3 exactPos, Quaternion exactRot, int netId)
+    {
+        if (GameManager.MatchDecided) return;
+        GameObject prefab = BattleDeckLoader.PrefabForCard(cardId);
+        if (prefab == null) { Debug.LogWarning("[PeasantButtonSpawner] No prefab for card " + cardId); return; }
+        GameObject spawned = SpawnPrefabExact(targetTeam, prefab, exactPos, exactRot, netId);
+        if (spawned == null) return;
+
+        var lib = BattleDeckLoader.GetBattleLibrary();
+        var card = lib != null ? lib.GetCard(cardId) : null;
+        if (card != null && lib.UseSquadDeployment)
+        {
+            var unit = spawned.GetComponentInChildren<PeasantUnitController>();
+            if (unit != null) unit.ApplyCardStats(card.baseHP, card.damagePerHit, card.attackInterval);
+        }
+    }
+
+    /// <summary>Spawns one unit prefab at an exact position for a team and registers its network id.</summary>
+    public GameObject SpawnPrefabExact(int targetTeam, GameObject prefab, Vector3 exactPos, Quaternion exactRot, int netId)
+    {
+        if (GameManager.MatchDecided || prefab == null) return null;
+
+        GameObject spawned = Instantiate(prefab, exactPos, exactRot);
         lastSpawned = spawned;
 
         PeasantUnitController controller = spawned.GetComponentInChildren<PeasantUnitController>();
@@ -184,6 +212,7 @@ public class PeasantButtonSpawner : MonoBehaviour
 
         nextSpawnTime = Time.time + spawnCooldown;
         SetStatus("Unit spawned for Team " + targetTeam + "!");
+        return spawned;
     }
 
     private void EnsurePrefabsLoaded()

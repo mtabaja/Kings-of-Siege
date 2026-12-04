@@ -523,16 +523,70 @@ public class NetworkBattleBridge : MonoBehaviourPunCallbacks, IPunObservable
             return;
         }
 
+        // Send the CARD ID, not the slot number: each device's slots hold its own deck.
+        string cardId = BattleDeckLoader.CardIdForSlot(unitIndex) ?? "";
+
         if (PhotonNetwork.IsMasterClient)
         {
             // MasterClient calculates exact world coordinates and broadcasts spawn
-            SpawnAuthoritativeUnit(localAssignedTeam, unitIndex);
+            SpawnAuthoritativeCard(localAssignedTeam, unitIndex, cardId);
         }
         else
         {
-            // Guest Client asks MasterClient to spawn a unit for Team 1
-            pv.RPC(nameof(RPC_RequestSpawn), RpcTarget.MasterClient, localAssignedTeam, unitIndex);
+            // Guest Client asks MasterClient to spawn the card for its team
+            pv.RPC(nameof(RPC_RequestSpawnCard), RpcTarget.MasterClient, localAssignedTeam, unitIndex, cardId);
         }
+    }
+
+    [PunRPC]
+    private void RPC_RequestSpawnCard(int requestingTeamId, int unitIndex, string cardId)
+    {
+        if (!PhotonNetwork.IsMasterClient) return;
+        SpawnAuthoritativeCard(requestingTeamId, unitIndex, cardId);
+    }
+
+    /// <summary>
+    /// Host-authoritative card deployment: one paid deployment, spawnCount independent units
+    /// (squads on), each with its own network id, exact position, health and death.
+    /// </summary>
+    private void SpawnAuthoritativeCard(int teamId, int unitIndex, string cardId)
+    {
+        if (string.IsNullOrEmpty(cardId)) { SpawnAuthoritativeUnit(teamId, unitIndex); return; } // old slot path
+        if (GameManager.MatchDecided) return;
+
+        FindSpawnPointsIfMissing();
+        Transform[] points = (teamId == 0) ? team0SpawnPoints : team1SpawnPoints;
+        if (points == null || points.Length == 0)
+        {
+            Debug.LogError($"[NetworkBattleBridge] No spawn points found for Team {teamId}!");
+            return;
+        }
+
+        Transform selectedPoint = points[Random.Range(0, points.Length)];
+        Vector2 jitter = Random.insideUnitCircle * 1.5f;
+        Vector3 center = selectedPoint.position + new Vector3(jitter.x, 0f, jitter.y);
+        Quaternion spawnRot = selectedPoint.rotation;
+
+        var lib = BattleDeckLoader.GetBattleLibrary();
+        var card = lib != null ? lib.GetCard(cardId) : null;
+        bool squads = card != null && lib.UseSquadDeployment;
+        int count = squads ? Mathf.Max(1, card.spawnCount) : 1;
+        bool line = cardId == "spearman";
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 pos = center + spawnRot * PeasantButtonSpawner.FormationOffset(count, i, line, 1.2f);
+            if (NavMesh.SamplePosition(pos, out NavMeshHit hit, 3.5f, NavMesh.AllAreas)) pos = hit.position;
+            int netId = ++unitIdCounter;
+            pv.RPC(nameof(RPC_SpawnCardAt), RpcTarget.All, teamId, cardId, pos, spawnRot, netId);
+        }
+    }
+
+    [PunRPC]
+    private void RPC_SpawnCardAt(int teamId, string cardId, Vector3 spawnPos, Quaternion spawnRot, int netId)
+    {
+        if (GameManager.MatchDecided) return;
+        if (playerSpawner != null) playerSpawner.SpawnCardExact(teamId, cardId, spawnPos, spawnRot, netId);
     }
 
     [PunRPC]

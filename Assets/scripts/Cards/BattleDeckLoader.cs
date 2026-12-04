@@ -69,6 +69,25 @@ public class BattleDeckLoader : MonoBehaviour
         return null;
     }
 
+    private static readonly Dictionary<string, GameObject> prefabCache = new Dictionary<string, GameObject>();
+
+    /// <summary>Unit prefab for a card id (same on every device), or null.</summary>
+    public static GameObject PrefabForCard(string cardId)
+    {
+        if (string.IsNullOrEmpty(cardId)) return null;
+        if (prefabCache.TryGetValue(cardId, out GameObject cached) && cached != null) return cached;
+        GameObject prefab = UnitPrefabMap.TryGetValue(cardId, out string prefabName) ? LoadUnitPrefab(prefabName) : null;
+        if (prefab != null) prefabCache[cardId] = prefab;
+        return prefab;
+    }
+
+    /// <summary>Card id in the local player's unit deck slot, or null.</summary>
+    public static string CardIdForSlot(int slot)
+    {
+        var deck = CardInventoryManager.Instance != null ? CardInventoryManager.Instance.UnitDeck : null;
+        return deck != null && slot >= 0 && slot < deck.Count ? deck[slot] : null;
+    }
+
     /// <summary>The card library used in battle: the inventory's, or the one in Resources.</summary>
     public static CardLibrary GetBattleLibrary()
     {
