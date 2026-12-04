@@ -267,14 +267,11 @@ public class PowerupButtonUI : MonoBehaviour,
             }
         }
 
+        // Card data (CardLibrary) is the single source of the displayed and charged cost.
         float cost = 2f;
         if (PowerupManager.Instance != null)
         {
-            PowerupData config = PowerupManager.Instance.GetConfig(powerupType);
-            if (config != null)
-            {
-                cost = config.energyCost;
-            }
+            cost = PowerupManager.Instance.GetCastCost(powerupType);
         }
 
         energySliderController.RegisterButton(
@@ -354,7 +351,7 @@ public class PowerupButtonUI : MonoBehaviour,
         if (costText != null)
         {
             costText.gameObject.SetActive(true);
-            costText.text = config.energyCost.ToString("0");
+            costText.text = PowerupManager.Instance.GetCastCost(powerupType).ToString("0");
         }
 
         if (energySliderController == null)
@@ -363,7 +360,7 @@ public class PowerupButtonUI : MonoBehaviour,
         }
         if (energySliderController != null && buttonComponent != null)
         {
-            energySliderController.UpdateButtonCost(buttonComponent, config.energyCost, $"Powerup_{powerupType}");
+            energySliderController.UpdateButtonCost(buttonComponent, PowerupManager.Instance.GetCastCost(powerupType), $"Powerup_{powerupType}");
         }
     }
 
