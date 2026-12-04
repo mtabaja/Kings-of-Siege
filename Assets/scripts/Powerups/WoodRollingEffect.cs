@@ -18,7 +18,7 @@ public class WoodRollingEffect : MonoBehaviour
     [SerializeField] private float rollDistance = 18f;
     [SerializeField] private float rollSpeed = 10f;
     [SerializeField] private float rollWidth = 3.6f;
-    [SerializeField] private float rollDamage = 95f;
+    [SerializeField] private float rollDamage = 110f;
     [SerializeField] private float knockbackForce = 3.8f;
     [SerializeField] private float rollRotationSpeed = 520f;
 

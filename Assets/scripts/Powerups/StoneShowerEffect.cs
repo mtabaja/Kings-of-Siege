@@ -14,7 +14,7 @@ using DG.Tweening;
 public class StoneShowerEffect : MonoBehaviour
 {
     [Header("Stone Throw Parameters")]
-    [SerializeField] private float damage = 999f;
+    [SerializeField] private float damage = 250f;
     [SerializeField] private float impactRadius = 4.8f;
     [SerializeField] private float flightDuration = 1.15f;
     [SerializeField] private float arcHeight = 14f;

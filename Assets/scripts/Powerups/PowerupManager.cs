@@ -153,7 +153,7 @@ public class PowerupManager : MonoBehaviour
                 targetingRadius = 4.8f,
                 themeColor = new Color(1f, 0.20f, 0.35f, 0.95f), // Searing Crimson
                 quantity = 1,
-                damage = 999f,
+                damage = 250f,
                 duration = 2.2f
             },
             new PowerupData
@@ -195,7 +195,7 @@ public class PowerupManager : MonoBehaviour
                 targetingRadius = 4.0f,
                 themeColor = new Color(1f, 0.58f, 0.12f, 0.95f), // Sunset Amber
                 quantity = 1,
-                damage = 95f,
+                damage = 110f,
                 duration = 2.5f
             },
             new PowerupData
