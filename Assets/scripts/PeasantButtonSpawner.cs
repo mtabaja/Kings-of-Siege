@@ -46,7 +46,7 @@ public class PeasantButtonSpawner : MonoBehaviour
 
     private static T At<T>(T[] arr, int i, T fallback) => arr != null && i >= 0 && i < arr.Length ? arr[i] : fallback;
 
-    private static Vector3 FormationOffset(int count, int i, bool line, float s)
+    public static Vector3 FormationOffset(int count, int i, bool line, float s)
     {
         if (count <= 1) return Vector3.zero;
         if (count == 4 && !line) return new Vector3((i % 2 == 0 ? -0.5f : 0.5f) * s, 0f, (i < 2 ? 0.5f : -0.5f) * s); // 2x2

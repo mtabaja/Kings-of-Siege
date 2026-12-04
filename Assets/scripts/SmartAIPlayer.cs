@@ -105,7 +105,11 @@ public class SmartAIPlayer : MonoBehaviour
         public bool isArcher;
         public bool isMachine;    // ballista, catapult, ram
         public bool isMounted;    // cavalry / mounted units
+        public CardDefinition card; // matching card in CardLibrary (same cost, squad size and stats as the player), or null
     }
+
+    private bool squadsOn;
+    private const float SquadSpacing = 1.2f;
 
     private readonly List<UnitProfile> unitPool = new List<UnitProfile>();
     private readonly List<PeasantUnitController> myUnits = new List<PeasantUnitController>();
@@ -221,6 +225,8 @@ public class SmartAIPlayer : MonoBehaviour
     {
         poolBuilt = true;
         unitPool.Clear();
+        CardLibrary library = BattleDeckLoader.GetBattleLibrary();
+        squadsOn = library != null && library.UseSquadDeployment;
         GameObject[] prefabs = enemySpawner.GetEnemyPrefabs();
         if (prefabs == null) return;
 
@@ -247,6 +253,23 @@ public class SmartAIPlayer : MonoBehaviour
             if (machine) raw += 1f;
             int cost = Mathf.Clamp(Mathf.RoundToInt(raw), 1, 8);
 
+            // Same pricing and squad formula as the player: use the unit's card when it has one.
+            string cardId = BattleDeckLoader.CardIdForPrefab(prefab.name);
+            CardDefinition card = (library != null && cardId != null) ? library.GetCard(cardId) : null;
+            if (card != null)
+            {
+                cost = Mathf.Clamp(card.elixirCost, 1, 8);
+                if (squadsOn)
+                {
+                    float hp = card.baseHP > 0f ? card.baseHP : pu.MaxHealth;
+                    float dmg = card.damagePerHit > 0f ? card.damagePerHit : pu.AttackDamageProperty;
+                    float iv = card.attackInterval > 0f ? card.attackInterval : pu.AttackCooldownProperty;
+                    power = Mathf.Max(1, card.spawnCount) * Mathf.Max(1f, hp) * Mathf.Max(0.1f, dmg / Mathf.Max(0.05f, iv));
+                }
+            }
+            // With squads on, the AI only deploys units that exist as player cards (no extra AI-only units).
+            if (squadsOn && card == null) continue;
+
             unitPool.Add(new UnitProfile
             {
                 prefab = prefab,
@@ -254,7 +277,8 @@ public class SmartAIPlayer : MonoBehaviour
                 power = power,
                 isArcher = pu.IsArcher,
                 isMachine = machine,
-                isMounted = mounted
+                isMounted = mounted,
+                card = card
             });
         }
 
@@ -399,9 +423,38 @@ public class SmartAIPlayer : MonoBehaviour
 
         GameObject spawned = enemySpawner.SpawnPrefabAt(best.prefab, lane);
         if (spawned == null) return;
+        if (squadsOn && best.card != null) DeploySquad(best, spawned, lane);
 
         currentEnergy = Mathf.Max(0f, currentEnergy - best.cost);
         nextDeployTime = Time.time + EffectiveDeployCooldown;
+    }
+
+    /// <summary>Squad deployment for the AI: same spawn count, formation and Level 1 stats as the player. Paid once.</summary>
+    private void DeploySquad(UnitProfile profile, GameObject first, Transform lane)
+    {
+        CardDefinition card = profile.card;
+        int count = Mathf.Max(1, card.spawnCount);
+        bool line = card.cardId == "spearman";
+        Vector3 center = first.transform.position;
+        Quaternion rot = lane.rotation;
+
+        var units = new List<GameObject> { first };
+        for (int i = 1; i < count; i++)
+        {
+            GameObject extra = enemySpawner.SpawnPrefabAt(profile.prefab, lane);
+            if (extra != null) units.Add(extra);
+        }
+
+        for (int i = 0; i < units.Count; i++)
+        {
+            Vector3 p = center + rot * PeasantButtonSpawner.FormationOffset(count, i, line, SquadSpacing);
+            if (NavMesh.SamplePosition(p, out NavMeshHit hit, 3f, NavMesh.AllAreas)) p = hit.position;
+            NavMeshAgent agent = units[i].GetComponentInChildren<NavMeshAgent>();
+            if (agent != null && agent.isOnNavMesh) agent.Warp(p); else units[i].transform.position = p;
+
+            PeasantUnitController pu = units[i].GetComponentInChildren<PeasantUnitController>();
+            if (pu != null) pu.ApplyCardStats(card.baseHP, card.damagePerHit, card.attackInterval);
+        }
     }
 
     /// <summary>

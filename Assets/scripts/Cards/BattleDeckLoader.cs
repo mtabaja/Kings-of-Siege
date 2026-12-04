@@ -59,6 +59,24 @@ public class BattleDeckLoader : MonoBehaviour
         { "shield_dome", PowerupType.ShieldDome }
     };
 
+    /// <summary>Card id for a unit prefab name (shared by the player deck and the AI), or null.</summary>
+    public static string CardIdForPrefab(string prefabName)
+    {
+        if (string.IsNullOrEmpty(prefabName)) return null;
+        string clean = prefabName.Replace("(Clone)", "").Trim();
+        foreach (var kv in UnitPrefabMap)
+            if (string.Equals(kv.Value, clean, System.StringComparison.OrdinalIgnoreCase)) return kv.Key;
+        return null;
+    }
+
+    /// <summary>The card library used in battle: the inventory's, or the one in Resources.</summary>
+    public static CardLibrary GetBattleLibrary()
+    {
+        var inv = CardInventoryManager.Instance;
+        if (inv != null && inv.Library != null) return inv.Library;
+        return Resources.Load<CardLibrary>("CardLibrary");
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInitInBattleScene()
     {
