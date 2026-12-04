@@ -17,8 +17,8 @@ namespace Siege.Cards
 
         private const string PREFS_KEY_INVENTORY = "KoS_CardInventory_v2";
         public const int MAX_UNIT_SLOTS = 4;
-        public const int MAX_POWERUP_SLOTS = 8;
-        public const int MAX_DECK_SIZE = MAX_UNIT_SLOTS + MAX_POWERUP_SLOTS; // 12 total
+        public const int MAX_POWERUP_SLOTS = 4;
+        public const int MAX_DECK_SIZE = MAX_UNIT_SLOTS + MAX_POWERUP_SLOTS; // 8 total
 
         [Header("Library Reference")]
         [SerializeField] private CardLibrary cardLibrary;
@@ -29,7 +29,7 @@ namespace Siege.Cards
         // Runtime data
         private Dictionary<string, PlayerCardEntry> inventory = new Dictionary<string, PlayerCardEntry>();
         private List<string> unitDeck = new List<string>();       // Exactly 4 unit slots
-        private List<string> powerupDeck = new List<string>();    // Exactly 8 powerup slots
+        private List<string> powerupDeck = new List<string>();    // Exactly 4 powerup slots
 
         // Events
         public event Action OnInventoryChanged;
@@ -230,6 +230,13 @@ namespace Siege.Cards
         {
             if (string.IsNullOrEmpty(cardId) || copies <= 0) return;
             EnsureLoaded();
+
+            // Central unlock guard: no source (chest, shop, offer, admin grant) may give a locked card.
+            if (!CardUnlocks.IsUnlocked(cardId))
+            {
+                Debug.LogWarning($"[CardInventoryManager] Blocked +{copies}x '{cardId}': {CardUnlocks.LockLabel(cardId)} (best trophies {CardUnlocks.BestTrophies}).");
+                return;
+            }
 
             if (!inventory.TryGetValue(cardId, out var entry))
             {
@@ -443,6 +450,12 @@ namespace Siege.Cards
                     unitDeck = data.unitDeck ?? new List<string>();
                     powerupDeck = data.powerupDeck ?? new List<string>();
 
+                    if (powerupDeck.Count > MAX_POWERUP_SLOTS)
+                    {
+                        powerupDeck.RemoveRange(MAX_POWERUP_SLOTS, powerupDeck.Count - MAX_POWERUP_SLOTS);
+                        SaveData();
+                    }
+
                     // Clamp any levels to MAX_CARD_LEVEL (10)
                     foreach (var entry in inventory.Values)
                     {
@@ -524,65 +537,73 @@ namespace Siege.Cards
             }
             if (cardLibrary == null) return;
 
-            // Unlock cards for smooth player progression
+            // New players own only the starting deck (4 units + 4 powerups, set in the admin panel).
+            // Every other card stays locked in the collection until it comes from the store, a chest or an offer.
             var allCards = cardLibrary.GetAllCards();
-            foreach (var def in allCards)
+            var startUnits = Siege.LiveOps.LiveOpsBridge.StartingUnits(new[] { "swordsman", "spearman", "archer", "axeman" });
+            // Powers are not given at start: they unlock one per match in the first matches (see CardUnlocks).
+            var startPowers = System.Array.Empty<string>();
+            int startCopies = Siege.LiveOps.LiveOpsBridge.StartingCopies;
+            foreach (var id in startUnits.Concat(startPowers))
             {
-                if (!inventory.ContainsKey(def.cardId))
+                if (cardLibrary.GetCard(id) == null || inventory.ContainsKey(id)) continue;
+                inventory[id] = new PlayerCardEntry
                 {
-                    inventory[def.cardId] = new PlayerCardEntry
-                    {
-                        cardId = def.cardId,
-                        level = 1,
-                        copiesOwned = 2,
-                        isUnlocked = true,
-                        isNew = false
-                    };
-                }
+                    cardId = id,
+                    level = 1,
+                    copiesOwned = startCopies,
+                    isUnlocked = true,
+                    isNew = false
+                };
             }
 
             // Populate 4 default battle units (Army)
             if (unitDeck.Count == 0)
             {
-                var defaultUnits = new string[] { "swordsman", "spearman", "archer", "king" };
-                foreach (var id in defaultUnits)
+                foreach (var id in startUnits)
                 {
-                    if (cardLibrary.GetCard(id) != null && !unitDeck.Contains(id) && unitDeck.Count < MAX_UNIT_SLOTS)
+                    if (cardLibrary.GetCard(id) != null && HasCard(id) && !unitDeck.Contains(id) && unitDeck.Count < MAX_UNIT_SLOTS)
                         unitDeck.Add(id);
                 }
                 if (unitDeck.Count < MAX_UNIT_SLOTS)
                 {
                     foreach (var c in allCards.Where(c => c.cardType == CardType.Army))
                     {
-                        if (!unitDeck.Contains(c.cardId) && unitDeck.Count < MAX_UNIT_SLOTS)
+                        if (HasCard(c.cardId) && !unitDeck.Contains(c.cardId) && unitDeck.Count < MAX_UNIT_SLOTS)
                             unitDeck.Add(c.cardId);
                     }
                 }
             }
 
-            // Populate 8 default battle powerups (Power)
+            // Populate 4 default battle powerups (Power)
             if (powerupDeck.Count == 0)
             {
-                var defaultPowers = new string[] {
-                    "arrow_shower", "fire_arrows", "big_fireball", "archer_tower",
-                    "reinforcement_cart", "wood_rolling", "steel_trap", "fence"
-                };
-                foreach (var id in defaultPowers)
+                foreach (var id in startPowers)
                 {
-                    if (cardLibrary.GetCard(id) != null && !powerupDeck.Contains(id) && powerupDeck.Count < MAX_POWERUP_SLOTS)
+                    if (cardLibrary.GetCard(id) != null && HasCard(id) && !powerupDeck.Contains(id) && powerupDeck.Count < MAX_POWERUP_SLOTS)
                         powerupDeck.Add(id);
                 }
                 if (powerupDeck.Count < MAX_POWERUP_SLOTS)
                 {
                     foreach (var c in allCards.Where(c => c.cardType == CardType.Power))
                     {
-                        if (!powerupDeck.Contains(c.cardId) && powerupDeck.Count < MAX_POWERUP_SLOTS)
+                        if (HasCard(c.cardId) && !powerupDeck.Contains(c.cardId) && powerupDeck.Count < MAX_POWERUP_SLOTS)
                             powerupDeck.Add(c.cardId);
                     }
                 }
             }
 
             SaveData();
+        }
+
+        /// <summary>Puts a newly unlocked power in the battle deck when there is a free slot.</summary>
+        public void AddPowerToDeckIfRoom(string cardId)
+        {
+            EnsureLoaded();
+            if (!HasCard(cardId) || powerupDeck.Contains(cardId) || powerupDeck.Count >= MAX_POWERUP_SLOTS) return;
+            powerupDeck.Add(cardId);
+            SaveData();
+            OnDeckChanged?.Invoke();
         }
 
         [ContextMenu("Reset All Card Data")]

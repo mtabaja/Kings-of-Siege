@@ -42,6 +42,8 @@ namespace Siege.Missions
         {
             get
             {
+                // Missions from the admin panel win when a config is loaded.
+                if (Siege.LiveOps.LiveOpsBridge.TryGetMissions(out var liveMissions)) return liveMissions;
                 if (catalog == null) catalog = Resources.Load<MissionsManager>("Missions/MissionsManager");
                 if (catalog != null && catalog.missions != null && catalog.missions.Count > 0) return catalog.missions;
                 if (defaults == null) defaults = BuildDefaults();
@@ -136,6 +138,7 @@ namespace Siege.Missions
             PlayerPrefs.Save();
             if (m.coinReward > 0) PlayerWallet.AddCoins(m.coinReward);
             if (m.gemReward > 0) PlayerWallet.AddGems(m.gemReward);
+            Siege.LiveOps.LiveOpsBridge.AfterMissionClaim(m);   // optional "watch ad to double"
             return true;
         }
 

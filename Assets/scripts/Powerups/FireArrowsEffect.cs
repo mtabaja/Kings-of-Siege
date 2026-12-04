@@ -137,6 +137,7 @@ public class FireArrowsEffect : MonoBehaviour
             }
         }
 
+        ArrowTargetIndicator.Show(center, this.radius, this.duration, true, this.playerTeamId);
         StartCoroutine(ExecuteShowerRoutine());
     }
 

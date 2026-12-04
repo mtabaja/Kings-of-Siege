@@ -40,7 +40,7 @@ public class JuicyCardButton : MonoBehaviour,
     [SerializeField, Range(1.0f, 1.15f)] private float hoverScaleMultiplier = 1.05f;
 
     [Tooltip("Enable subtle breathing pulse while card is affordable and ready to deploy.")]
-    [SerializeField] private bool enableReadyBreathing = true;
+    [SerializeField] private bool enableReadyBreathing = false;
 
     [Tooltip("Breathing amplitude when ready.")]
     [SerializeField, Range(1.01f, 1.08f)] private float readyBreathingMultiplier = 1.035f;
@@ -82,6 +82,8 @@ public class JuicyCardButton : MonoBehaviour,
         {
             energySlider = SegmentedEnergySliderController.Instance;
         }
+
+        enableReadyBreathing = false;
     }
 
     private void OnDisable()

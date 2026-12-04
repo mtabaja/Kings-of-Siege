@@ -104,10 +104,10 @@ public class HitFeedbackDirector : MonoBehaviour
 
         // Shake: a 10% chunk of health gives a full shake, chip damage gives a light tremble.
         float frac = Mathf.Clamp01(amount / Mathf.Max(1f, t.MaxHealth) * 10f);
-        if (frac > 0.15f) Shake(Mathf.Lerp(0.12f, maxHitShake, frac), 0.2f + 0.15f * frac);
+        if (ShakeOnBuildingHits && frac > 0.15f) Shake(Mathf.Lerp(0.12f, maxHitShake, frac), 0.2f + 0.15f * frac);
 
-        // Flinch (throttled so rapid arrows don't make it jitter).
-        if (Time.unscaledTime - info.lastFlinchTime > 0.18f)
+        // Flinch (throttled so rapid arrows don't make it jitter). Towers stay still unless re-enabled.
+        if ((ShakeOnBuildingHits || IsCastle(t)) && Time.unscaledTime - info.lastFlinchTime > 0.18f)
         {
             info.lastFlinchTime = Time.unscaledTime;
             t.transform.DOKill(true);
@@ -121,7 +121,7 @@ public class HitFeedbackDirector : MonoBehaviour
         {
             info.nextThreshold++;
             SpawnDebris(info, 6, 0.6f);
-            Shake(0.5f, 0.3f);
+            if (ShakeOnBuildingHits) Shake(0.5f, 0.3f);
         }
     }
 
@@ -131,30 +131,42 @@ public class HitFeedbackDirector : MonoBehaviour
         if (t == null) return;
         bool castle = IsCastle(t);
 
-        Shake(castle ? destroyShake * 1.4f : destroyShake, castle ? 0.8f : 0.55f);
+        if (castle || ShakeOnBuildingHits) Shake(castle ? destroyShake * 1.4f : destroyShake, castle ? 0.8f : 0.55f);
         StartCoroutine(HitStop(castle ? castleSlowMoSeconds : hitStopSeconds, castle ? 0.25f : hitStopScale));
-        SpawnDebris(info, castle ? 22 : 14, 1.1f);
+        // A falling castle gets its rubble from CastleFallCinematic; don't double it up here.
+        bool cinematicRubble = castle && CastleFallCinematic.Enabled;
+        if (!cinematicRubble) SpawnDebris(info, castle ? 22 : 14, 1.1f);
 
         // Buildings are reused, so never move or rotate them: only a second wave of rubble and a rumble.
         t.transform.DOKill(true);
         t.transform.localScale = info.baseScale;
-        DOVirtual.DelayedCall(0.35f, () => SpawnDebris(info, castle ? 12 : 8, 0.8f));
-        Shake(0.35f, 1.4f);
+        if (!cinematicRubble) DOVirtual.DelayedCall(0.35f, () => SpawnDebris(info, castle ? 12 : 8, 0.8f));
+        if (castle || ShakeOnBuildingHits) Shake(0.35f, 1.4f);
 
         // Keep the entry until the delayed rubble has used it, then drop it.
         DOVirtual.DelayedCall(0.5f, () => tracked.Remove(t));
     }
 
+    private static MaterialPropertyBlock debrisMpb;
+
     private void SpawnDebris(Tracked info, int count, float sizeScale)
     {
+        if (debrisMpb == null) debrisMpb = new MaterialPropertyBlock();
         if (info.target == null) return;
         Vector3 origin = info.target.transform.position;
         for (int i = 0; i < count; i++)
         {
-            var chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(chunk.GetComponent<Collider>());
-            var r = chunk.GetComponent<MeshRenderer>();
-            if (info.material != null) r.sharedMaterial = info.material;
+            // Faceted broken-stone pieces (shared with the castle-fall cinematic) instead of textured cubes.
+            var chunk = new GameObject("Debris");
+            chunk.AddComponent<MeshFilter>().sharedMesh = CastleFallCinematic.RockMesh(Random.Range(0, CastleFallCinematic.RockVariants));
+            var r = chunk.AddComponent<MeshRenderer>();
+            r.sharedMaterial = CastleFallCinematic.StoneMaterial();
+            float tone = Random.Range(0.72f, 1.12f);
+            Color sc = Random.value < 0.2f
+                ? new Color(0.66f * tone, 0.24f * tone, 0.16f * tone, 1f)   // roof tile
+                : new Color(0.56f * tone, 0.52f * tone, 0.47f * tone, 1f);  // masonry
+            debrisMpb.Clear(); debrisMpb.SetColor("_BaseColor", sc); debrisMpb.SetColor("_Color", sc);
+            r.SetPropertyBlock(debrisMpb);
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             Transform c = chunk.transform;
@@ -176,6 +188,12 @@ public class HitFeedbackDirector : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Off = no camera shake and no wobble when towers are hit or destroyed (the user found it unrealistic).
+    /// Castle destruction keeps its shake. Set true to bring the old tower shake back.
+    /// </summary>
+    public static bool ShakeOnBuildingHits = false;
+
     /// <summary>Global camera shake strength (1 = original, user asked for less).</summary>
     public static float ShakeStrength = 0.35f;
 
@@ -195,3 +213,5 @@ public class HitFeedbackDirector : MonoBehaviour
         hitStopRunning = false;
     }
 }
+
+// bust1

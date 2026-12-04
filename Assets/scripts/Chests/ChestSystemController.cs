@@ -196,6 +196,9 @@ namespace Siege.Chests
             }
 
             if (sidePanelTimerText.text != text) sidePanelTimerText.text = text;
+
+            // Feeds the Smart Return popup: a chest that finished its timer is "ready".
+            Siege.SmartReturn.SmartReturnRules.SetChestReady(active != null && active.CurrentState == ChestSlotState.Ready);
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -580,6 +583,7 @@ namespace Siege.Chests
         /// </summary>
         public void StartChestOpening(ChestSlotUI slot)
         {
+            KoSChestAds.MarkOpened();   // counts chests for the every-5th-chest ad
             currentActiveSlot = slot;
             currentOpeningConfig = slot.Config ?? GetConfig(slot.Type);
             isOpeningSequencePlaying = false;
@@ -1338,6 +1342,7 @@ namespace Siege.Chests
         private void CommitRewardsToPlayerProfile(ChestReward reward)
         {
             if (reward == null) return;
+            Siege.Analytics.KoSAnalytics.ChestOpened(currentActiveSlot != null ? currentActiveSlot.Type.ToString() : "unknown", reward.coins, reward.armyCardName, reward.armyCopies);
 
             // 1. Add coins
             int prevCoins = GetSavedCoins();
@@ -1436,11 +1441,13 @@ namespace Siege.Chests
             };
 
             // Pick random Army Unit
-            if (armyUnitSprites != null && armyUnitSprites.Length > 0)
+            // Only real library cards the player has unlocked (trophy rules in CardUnlocks) can drop.
+            var armyPool = UnlockedSprites(armyUnitSprites);
+            if (armyPool.Count > 0)
             {
-                int rIndex = UnityEngine.Random.Range(0, armyUnitSprites.Length);
-                reward.armyCardSprite = armyUnitSprites[rIndex];
-                reward.armyCardName = CleanCardName(armyUnitSprites[rIndex].name);
+                int rIndex = UnityEngine.Random.Range(0, armyPool.Count);
+                reward.armyCardSprite = armyPool[rIndex];
+                reward.armyCardName = CleanCardName(armyPool[rIndex].name);
             }
             else
             {
@@ -1448,18 +1455,34 @@ namespace Siege.Chests
             }
 
             // Pick random Power Card
-            if (powerCardSprites != null && powerCardSprites.Length > 0)
+            var powerPool = UnlockedSprites(powerCardSprites);
+            if (powerPool.Count > 0)
             {
-                int rIndex = UnityEngine.Random.Range(0, powerCardSprites.Length);
-                reward.powerCardSprite = powerCardSprites[rIndex];
-                reward.powerCardName = CleanCardName(powerCardSprites[rIndex].name);
+                int rIndex = UnityEngine.Random.Range(0, powerPool.Count);
+                reward.powerCardSprite = powerPool[rIndex];
+                reward.powerCardName = CleanCardName(powerPool[rIndex].name);
             }
             else
             {
-                reward.powerCardName = "Power Cards";
+                // No power unlocked yet: the chest gives no power card.
+                reward.powerCardName = "";
+                reward.powerCopies = 0;
             }
 
             return reward;
+        }
+
+        private static List<Sprite> UnlockedSprites(Sprite[] sprites)
+        {
+            var list = new List<Sprite>();
+            if (sprites == null) return list;
+            foreach (var s in sprites)
+            {
+                if (s == null) continue;
+                var def = Siege.Cards.CardUnlocks.ResolveCard(s.name, s);
+                if (def != null && Siege.Cards.CardUnlocks.IsUnlocked(def.cardId)) list.Add(s);
+            }
+            return list;
         }
 
         private string CleanCardName(string rawName)

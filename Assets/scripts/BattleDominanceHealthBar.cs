@@ -596,7 +596,7 @@ public class BattleDominanceHealthBar : MonoBehaviour
         {
             if (scoreText != null) scoreText.text = "";
             if (playerScoreText != null) playerScoreText.text = GetCleanLabel(playerScoreText, "PLAYER");
-            if (enemyScoreText != null) enemyScoreText.text = GetCleanLabel(enemyScoreText, "AI");
+            if (enemyScoreText != null) enemyScoreText.text = GetCleanLabel(enemyScoreText, "Opponent");
         }
     }
 
@@ -657,7 +657,7 @@ public class BattleDominanceHealthBar : MonoBehaviour
                 if (enemyScoreText.name == "HPPercent")
                     enemyScoreText.text = $"{ePercent}%";
                 else
-                    enemyScoreText.text = $"{GetCleanLabel(enemyScoreText, "AI")} {ePercent}%";
+                    enemyScoreText.text = $"{GetCleanLabel(enemyScoreText, "Opponent")} {ePercent}%";
             }
         }
         else
@@ -675,7 +675,7 @@ public class BattleDominanceHealthBar : MonoBehaviour
 
             if (enemyScoreText != null && enemyScoreText.text.Contains("%"))
             {
-                enemyScoreText.text = GetCleanLabel(enemyScoreText, "AI");
+                enemyScoreText.text = GetCleanLabel(enemyScoreText, "Opponent");
             }
         }
     }

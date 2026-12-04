@@ -157,6 +157,7 @@ public class ArrowShowerEffect : MonoBehaviour
 
         CinematicCameraController.TriggerArrowShower(center, this.duration, this.playerTeamId);
 
+        ArrowTargetIndicator.Show(center, this.radius, this.duration, false, this.playerTeamId);
         StartCoroutine(ExecuteShowerRoutine());
     }
 

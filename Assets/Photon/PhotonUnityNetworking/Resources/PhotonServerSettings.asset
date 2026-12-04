@@ -50,6 +50,10 @@ MonoBehaviour:
   - RPC_UnitDied
   - RPC_TowerFired
   - RPC_TowerCaptured
+  - RPC_PowerAnim
+  - RPC_PowerFxBolt
+  - RPC_PowerFxPlay
+  - RPC_PowerFxRing
   DisableAutoOpenWizard: 1
   ShowSettings: 1
   DevRegionSetOnce: 0

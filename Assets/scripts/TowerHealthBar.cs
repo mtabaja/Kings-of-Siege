@@ -170,8 +170,18 @@ public class TowerHealthBar : MonoBehaviour
         transform.localScale = GetTargetLocalScale();
     }
 
+    private static bool s_tweenCapacitySet;
+
     private void Awake()
     {
+        if (!s_tweenCapacitySet)
+        {
+            // Per-hit feedback creates many short tweens; give DOTween headroom so its
+            // active-tween list never has to be reorganised past its initial capacity.
+            DOTween.SetTweensCapacity(1250, 125);
+            s_tweenCapacitySet = true;
+        }
+
         FindOwnerTower();
         EnsureUIComponents();
         ApplyNormalizedScale();
@@ -447,7 +457,7 @@ public class TowerHealthBar : MonoBehaviour
                         if (ghostFillRect != null)
                             ghostFillRect.DOAnchorMax(new Vector2(targetPercent, 1f), ghostCatchupDuration).SetEase(Ease.OutCubic);
                     }
-                });
+                }).SetLink(gameObject, LinkBehaviour.KillOnDisable);
             }
         }
     }
@@ -455,18 +465,21 @@ public class TowerHealthBar : MonoBehaviour
     private void PlayDamageImpactFeedback()
     {
         // 1. Juicy Punch Scale
-        punchTween?.Kill();
+        if (punchTween != null && punchTween.IsActive()) punchTween.Kill(true);
+        punchTween = null;
         ApplyNormalizedScale();
         Vector3 baseLocalScale = GetTargetLocalScale();
-        punchTween = transform.DOPunchScale(baseLocalScale * punchScaleMagnitude, 0.22f, 10, 1f);
+        punchTween = transform.DOPunchScale(baseLocalScale * punchScaleMagnitude, 0.22f, 10, 1f)
+            .SetLink(gameObject, LinkBehaviour.KillOnDisable);
 
         // 2. White Flash on Fill
         if (mainFillImage != null)
         {
-            flashTween?.Kill();
+            if (flashTween != null && flashTween.IsActive()) flashTween.Kill(true);
             Color originalColor = GetCurrentTeamColor();
             mainFillImage.color = Color.white;
-            flashTween = mainFillImage.DOColor(originalColor, 0.15f).SetEase(Ease.OutQuad);
+            flashTween = mainFillImage.DOColor(originalColor, 0.15f).SetEase(Ease.OutQuad)
+                .SetLink(gameObject, LinkBehaviour.KillOnDisable);
         }
     }
 
@@ -477,11 +490,12 @@ public class TowerHealthBar : MonoBehaviour
         if (shouldPulse && !isCriticalLow)
         {
             isCriticalLow = true;
-            heartbeatTween?.Kill();
+            if (heartbeatTween != null && heartbeatTween.IsActive()) heartbeatTween.Kill();
             Vector3 baseScale = GetTargetLocalScale();
             heartbeatTween = transform.DOScale(baseScale * 1.15f, 0.32f)
                 .SetLoops(-1, LoopType.Yoyo)
-                .SetEase(Ease.InOutSine);
+                .SetEase(Ease.InOutSine)
+                .SetLink(gameObject, LinkBehaviour.KillOnDisable);
         }
         else if (!shouldPulse && isCriticalLow)
         {

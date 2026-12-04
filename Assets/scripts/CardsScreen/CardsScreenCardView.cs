@@ -119,7 +119,8 @@ namespace Siege.CardsScreen
             highlightPulse = highlight.DOFade(1f, 0.4f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetUpdate(true);
             if (visual != null)
             {
-                visual.DOKill();
+                // Don't DOKill the visual here: that cancels the pending deck pop-in (scale 0 -> 1)
+                // and leaves the card at zero scale, invisible.
                 visual.localRotation = Quaternion.identity;
                 visual.DOPunchRotation(new Vector3(0f, 0f, 4f), 0.5f, 8, 0.6f).SetUpdate(true);
             }

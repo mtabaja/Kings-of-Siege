@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-29T00:00:00Z",
+  "flags": {
+    "store": true,
+    "offers": true,
+    "ads": true,
+    "events": true,
+    "continueStreakOnMiss": false
+  },
+  "missions": [
+    { "id": "daily_win_1", "enabled": true, "goal": "Win 1 battle", "type": "daily", "stat": "wins", "target": 1, "difficulty": "easy", "coinReward": 100, "gemReward": 0, "chest": "", "seasonPoints": 10, "startsAt": "", "endsAt": "" },
+    { "id": "daily_play_3", "enabled": true, "goal": "Play 3 battles", "type": "daily", "stat": "matches", "target": 3, "difficulty": "medium", "coinReward": 250, "gemReward": 5, "chest": "Silver Chest", "seasonPoints": 20, "startsAt": "", "endsAt": "" }
+  ],
+  "store": {
+    "coinPacks": [
+      { "id": "coins_5k", "enabled": true, "price": 100, "amount": 5000, "bonus": 0, "badge": "", "dailyLimit": 0, "adUnlock": true, "adCap": 3, "startsAt": "", "endsAt": "" }
+    ],
+    "gemPacks": [
+      { "id": "gems_100", "enabled": true, "price": 1, "amount": 100, "bonus": 0, "badge": "", "adUnlock": false, "adCap": 0, "startsAt": "", "endsAt": "" }
+    ],
+    "dailyOffers": [
+      { "id": "daily_silver_chest", "enabled": true, "price": 250, "amount": 1, "dailyLimit": 1, "adUnlock": true, "adCap": 1, "startsAt": "", "endsAt": "" }
+    ],
+    "cardPacks": [
+      { "id": "pack_common", "enabled": true, "price": 500, "currency": "coins", "cards": "", "adUnlock": true, "adCap": 3, "startsAt": "", "endsAt": "" }
+    ]
+  },
+  "cards": {
+    "starting": {
+      "units": ["swordsman", "archer", "mace_warrior", "pikeman"],
+      "powerups": ["ArrowShower", "Fence", "WoodRolling", "ArcherTower"]
+    },
+    "copyPrices": { "perCopy": 50, "currency": "coins", "perPurchase": 1, "dailyLimit": 10 },
+    "locks": {}
+  },
+  "dailyRewards": [
+    { "day": 1, "type": "coins", "amount": 500, "item": "" },
+    { "day": 2, "type": "coins", "amount": 750, "item": "" },
+    { "day": 3, "type": "gems", "amount": 10, "item": "" },
+    { "day": 4, "type": "coins", "amount": 1000, "item": "" },
+    { "day": 5, "type": "chest", "amount": 1, "item": "Silver Chest" },
+    { "day": 6, "type": "coins", "amount": 1500, "item": "" },
+    { "day": 7, "type": "chest", "amount": 1, "item": "Gold Chest" }
+  ],
+  "offers": [
+    { "id": "starter_bundle", "enabled": true, "name": "Starter bundle", "price": 99, "contents": "5000 coins + 100 gems", "repeatable": false, "target": "new", "startsAt": "", "endsAt": "" }
+  ],
+  "ads": {
+    "kill": false,
+    "networks": { "android": "", "ios": "", "webgl": "", "testMode": true },
+    "placements": [
+      { "id": "ad_store_item", "enabled": true, "where": "storeItem", "rewardType": "coins", "amount": 500, "cooldownMin": 30, "dailyCap": 3, "startsAt": "", "endsAt": "" },
+      { "id": "ad_daily_double", "enabled": true, "where": "dailyDouble", "rewardType": "coins", "amount": 500, "cooldownMin": 0, "dailyCap": 1, "startsAt": "", "endsAt": "" }
+    ]
+  }
+}

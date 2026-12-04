@@ -63,16 +63,31 @@ public class MatchReadyScreen : MonoBehaviourPunCallbacks
     /// <summary>The opponent portrait shown on the VS screen for this match (null if none was shown).</summary>
     public Sprite OpponentAvatarSprite { get; private set; }
 
-    private static readonly string[] FakeOpponentNames =
+    /// <summary>Word stems for handles like Ironwolf_98. Each gets a 2-digit suffix (10 to 99).</summary>
+    private static readonly string[] FakeOpponentWords =
     {
-        "Iron_Wolf", "Ash_Crusher", "Vel_Ravager", "StoneHelm", "Nightbane", "Ember_Lord",
-        "GraveKnight", "Rook_Prime", "Dusk_Raider", "Thorn_King", "Vanguard_Max", "Silent_Pike"
+        "Ironwolf", "DarkMarshal", "RedFalcon", "Nightbane", "Kael", "Lord_Varo",
+        "ShadowSerf", "Sir_Ali", "Rook", "Ember"
     };
 
-    /// <summary>Picks a random fake opponent name for a VS AI match. Call once per match before the battle loads.</summary>
+    /// <summary>
+    /// Picks a random believable opponent name for a match. Two formats:
+    /// "Kings_" + 4 digits (1000 to 9999, 9000 names) or "Word_" + 2 digits (10 to 99, 10 words x 90 = 900 names).
+    /// Total unique names: 9900. Call once per match before the battle loads.
+    /// </summary>
     public static string PickAiOpponentName()
     {
-        PendingAiOpponentName = FakeOpponentNames[UnityEngine.Random.Range(0, FakeOpponentNames.Length)];
+        string name;
+        if (UnityEngine.Random.value < 0.5f)
+        {
+            name = "Kings_" + UnityEngine.Random.Range(1000, 10000);
+        }
+        else
+        {
+            string word = FakeOpponentWords[UnityEngine.Random.Range(0, FakeOpponentWords.Length)];
+            name = word + "_" + UnityEngine.Random.Range(10, 100);
+        }
+        PendingAiOpponentName = name;
         return PendingAiOpponentName;
     }
 
@@ -286,7 +301,7 @@ public class MatchReadyScreen : MonoBehaviourPunCallbacks
         }
 
         // 2. Opponent Nickname
-        string opponentNick = PendingAiOpponentName ?? "AI Commander";
+        string opponentNick = PendingAiOpponentName ?? "Opponent";
         try
         {
             if (PhotonNetwork.NetworkingClient != null && PhotonNetwork.IsConnected && !PhotonNetwork.OfflineMode && PhotonNetwork.InRoom)

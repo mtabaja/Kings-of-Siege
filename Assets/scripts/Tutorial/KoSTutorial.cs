@@ -42,7 +42,7 @@ namespace Siege.Tutorial
         public static int Stage
         {
             get => PlayerPrefs.GetInt(StageKey, StageNotStarted);
-            set { PlayerPrefs.SetInt(StageKey, value); PlayerPrefs.Save(); }
+            set { PlayerPrefs.SetInt(StageKey, value); PlayerPrefs.Save(); Siege.Analytics.KoSAnalytics.TutorialStageChanged(value); }
         }
 
         public static bool IsComplete => Stage >= StageComplete;
@@ -159,6 +159,7 @@ namespace Siege.Tutorial
         private void OnSkip()
         {
             Debug.Log("[KoSTutorial] Skipped by player.");
+            Siege.Analytics.KoSAnalytics.TutorialSkipped(Stage);
             Stage = StageComplete;
             if (flow != null) StopCoroutine(flow);
             flow = null;
@@ -173,6 +174,8 @@ namespace Siege.Tutorial
         {
             running = true;
             matchEnded = false;
+            // Wait for the login screen first: the tour's blocker would sit on top of it.
+            while (Siege.Auth.KoSLoginScreen.IsBlocking) yield return null;
             overlay.Blank(0f);
             yield return Wait(delay);
             yield return WaitForMenuIdle();
@@ -233,7 +236,7 @@ namespace Siege.Tutorial
                 yield return Act($"Now open your {Gold}CARDS{End}.", TabTarget(1), null, Tab(1));
                 if (Aborted) yield break;
                 yield return Wait(0.7f);
-                yield return Say($"This is your {Gold}Battle Deck{End}: 4 {Gold}army cards{End} that send soldiers, and 8 {Gold}power cards{End} that cast spells like fences, arrow showers and archer towers.", null, 0.26f);
+                yield return Say($"This is your {Gold}Battle Deck{End}: 4 {Gold}army cards{End} that send soldiers. {Gold}Power cards{End} (spells like fences and arrow showers) unlock one by one after your first battles.", null, 0.26f);
                 yield return Say($"Collect card copies and spend coins to {Gold}upgrade{End} them. Every level makes a card 10% stronger. Tap any card to see it or swap it into your deck.", null, 0.26f);
             }
 
@@ -473,6 +476,8 @@ namespace Siege.Tutorial
         {
             running = true;
             matchEnded = false;
+            // Wait for the login screen first: the tour's blocker would sit on top of it.
+            while (Siege.Auth.KoSLoginScreen.IsBlocking) yield return null;
             overlay.Blank(0f);
             yield return Wait(2.0f);
             yield return WaitForMenuIdle();
@@ -527,6 +532,7 @@ namespace Siege.Tutorial
         private IEnumerator Run(TutorialStep s)
         {
             if (Aborted) yield break;
+            Siege.Analytics.KoSAnalytics.TutorialStep(Stage, s.text);
             yield return overlay.Run(s);
         }
 
@@ -565,6 +571,8 @@ namespace Siege.Tutorial
 
         private static IEnumerator WaitForMenuIdle()
         {
+            // Never start the tour under the login screen.
+            while (Siege.Auth.KoSLoginScreen.IsBlocking) yield return null;
             float t = 0f;
             while (t < 10f && AnyMenuPageOpen()) { t += Time.unscaledDeltaTime; yield return null; }
         }
@@ -940,3 +948,7 @@ namespace Siege.Tutorial
         }
     }
 }
+
+// bust
+
+// bust

@@ -27,13 +27,13 @@ public class PowerupUIBar : MonoBehaviour
         PowerupType.ShieldDome      // Category 3: Support Summon
     };
 
-    [Header("Selected 8-Powerup Deck")]
+    [Header("Selected 4-Powerup Deck")]
     [SerializeField] private List<PowerupType> powerupDeck = new List<PowerupType>();
     private int nextDeckIndex = 4;
 
     [Header("Cycle On Use Setting")]
     [Tooltip("If true, when a powerup is deployed on the battlefield, its slot automatically cycles to the next powerup in its category.")]
-    [SerializeField] private bool cycleToNextInCategoryOnDeploy = true;
+    [SerializeField] private bool cycleToNextInCategoryOnDeploy = false;
 
     [Header("Layout Settings")]
     [SerializeField] private Vector2 buttonSize = new Vector2(74f, 82f);
@@ -242,6 +242,8 @@ public class PowerupUIBar : MonoBehaviour
             {
                 spawnedButtons[i].BindPowerup(activeLoadout[i], key);
             }
+            // Hide powers the player does not own yet (unlocked by matches / trophies).
+            spawnedButtons[i].gameObject.SetActive(i < activeLoadout.Count && IsPowerOwned(activeLoadout[i]));
         }
 
         RectTransform barRect = GetComponent<RectTransform>();
@@ -308,29 +310,34 @@ public class PowerupUIBar : MonoBehaviour
     /// Cycles a button slot to the next powerup from the selected deck (or within category) and updates the UI button
     /// with an ultra-juicy 3D card flip animation.
     /// </summary>
+    /// <summary>True when the player owns this power card (always true with no inventory, e.g. test scenes).</summary>
+    public static bool IsPowerOwned(PowerupType type)
+    {
+        var inv = Siege.Cards.CardInventoryManager.Instance;
+        if (inv == null || inv.OwnedCardCount == 0) return true;
+        string id = PowerupManager.CardIdFor(type);
+        return string.IsNullOrEmpty(id) || inv.HasCard(id);
+    }
+
     public void CycleCategorySlot(int slotIndex)
     {
         if (slotIndex < 0 || slotIndex >= activeLoadout.Count) return;
 
+        // With 4 (or fewer) powerups in the deck, all cards are already in the hand—never swap them out.
+        if (powerupDeck == null || powerupDeck.Count <= 4) return;
+
         PowerupType current = activeLoadout[slotIndex];
         PowerupType next;
 
-        if (powerupDeck != null && powerupDeck.Count > 4)
+        int attempts = 0;
+        next = powerupDeck[nextDeckIndex % powerupDeck.Count];
+        while (activeLoadout.Contains(next) && attempts < powerupDeck.Count)
         {
-            int attempts = 0;
+            nextDeckIndex++;
             next = powerupDeck[nextDeckIndex % powerupDeck.Count];
-            while (activeLoadout.Contains(next) && attempts < powerupDeck.Count)
-            {
-                nextDeckIndex++;
-                next = powerupDeck[nextDeckIndex % powerupDeck.Count];
-                attempts++;
-            }
-            nextDeckIndex = (nextDeckIndex + 1) % powerupDeck.Count;
+            attempts++;
         }
-        else
-        {
-            next = PowerupManager.GetNextInCategory(current);
-        }
+        nextDeckIndex = (nextDeckIndex + 1) % powerupDeck.Count;
 
         activeLoadout[slotIndex] = next;
 
@@ -639,6 +646,7 @@ public class PowerupUIBar : MonoBehaviour
         PowerupButtonUI pButton = cardObj.AddComponent<PowerupButtonUI>();
         pButton.BindPowerup(type, key);
         pButton.SetSlotIndex(slotIndex, this);
+        pButton.gameObject.SetActive(IsPowerOwned(type));
 
         return pButton;
     }

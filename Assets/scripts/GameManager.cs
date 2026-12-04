@@ -66,6 +66,8 @@ public class GameManager : MonoBehaviour
     private MatchResult matchResult = MatchResult.Ongoing;
     private int earnedStars = 0;
     private int _lastDisplayedSecond = -1;
+    // Castle that ended the match (null for timeout / opponent left). Drives the castle-fall cinematic.
+    private PeasantObjectiveTarget fallenCastle;
 
     public float TimeRemaining => timeRemaining;
     public float MatchDuration => matchDurationSeconds;
@@ -84,6 +86,12 @@ public class GameManager : MonoBehaviour
 
     public event Action<MatchResult, int> OnMatchFinished;
 
+    /// <summary>
+    /// True from the moment the match outcome is decided (castle destroyed, timeout, opponent left).
+    /// Every spawner, AI, powerup cast and network spawn checks this and refuses new units/effects.
+    /// </summary>
+    public static bool MatchDecided { get; private set; }
+
     private void Awake()
     {
         if (instance != null && instance != this)
@@ -93,6 +101,7 @@ public class GameManager : MonoBehaviour
         }
         instance = this;
         timeRemaining = matchDurationSeconds;
+        MatchDecided = false;
     }
 
     private void Start()
@@ -189,12 +198,14 @@ public class GameManager : MonoBehaviour
 
         if (playerCastle != null && (playerCastle.IsDestroyed || playerCastle.CurrentHealth <= 0f))
         {
+            fallenCastle = playerCastle;
             EndMatch(localTeam == 0 ? MatchResult.Defeat : MatchResult.Victory);
             return;
         }
 
         if (enemyCastle != null && (enemyCastle.IsDestroyed || enemyCastle.CurrentHealth <= 0f))
         {
+            fallenCastle = enemyCastle;
             EndMatch(localTeam == 0 ? MatchResult.Victory : MatchResult.Defeat);
             return;
         }
@@ -240,7 +251,13 @@ public class GameManager : MonoBehaviour
         if (isMatchOver) return;
 
         isMatchOver = true;
+        MatchDecided = true;
+        Siege.SmartReturn.SmartReturnRules.MarkMatchFinished();
+        Siege.LiveOps.KoSAds.MarkBattleEnded();
         matchResult = result;
+
+        // Stop every source of new units / effects right now, before the cinematic starts.
+        ShutDownSpawnersAndAI();
 
         // Calculate stars
         earnedStars = CalculateStars(result);
@@ -250,6 +267,31 @@ public class GameManager : MonoBehaviour
 
         // Display Modal
         StartCoroutine(ShowResultModalRoutine());
+    }
+
+    /// <summary>Disables timed/AI spawners so nothing spawns after the match is decided (cinematic included).</summary>
+    private void ShutDownSpawnersAndAI()
+    {
+        foreach (var s in FindObjectsByType<EnemyAISpawner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (s == null) continue;
+            s.StopSpawning();
+            s.StopAllCoroutines();
+            s.enabled = false;
+        }
+
+        foreach (var ai in FindObjectsByType<SmartAIPlayer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (ai == null) continue;
+            ai.StopAllCoroutines();
+            ai.enabled = false;
+        }
+
+        foreach (var ps in FindObjectsByType<PeasantButtonSpawner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (ps == null) continue;
+            ps.StopAllCoroutines();
+        }
     }
 
     private int CalculateStars(MatchResult result)
@@ -284,7 +326,19 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator ShowResultModalRoutine()
     {
-        yield return new WaitForSeconds(0.8f);
+        // Castle destroyed: play the castle-fall cinematic first, then hand off to the result screen.
+        Coroutine cinematic = (fallenCastle != null && matchResult != MatchResult.Draw)
+            ? CastleFallCinematic.Play(fallenCastle, matchResult == MatchResult.Victory)
+            : null;
+        if (cinematic != null)
+        {
+            yield return cinematic;
+            yield return new WaitForSecondsRealtime(0.1f);
+        }
+        else
+        {
+            yield return new WaitForSeconds(0.8f);
+        }
 
         // 1. If warcomplete UI is present, trigger its celebratory animated sequence!
         if (warCompleteUI == null) warCompleteUI = FindFirstObjectByType<WarCompleteUIController>(FindObjectsInactive.Include);

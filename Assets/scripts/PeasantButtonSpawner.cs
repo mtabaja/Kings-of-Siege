@@ -85,11 +85,16 @@ public class PeasantButtonSpawner : MonoBehaviour
     /// <summary>Connect this public method to the UI Button's On Click() event.</summary>
     public void SpawnPeasant(int index)
     {
+        if (GameManager.MatchDecided) return;
+
         if (!MatchReadyScreen.IsMatchStarted)
         {
             SetStatus("Waiting for all players to be ready...");
             return;
         }
+
+        Siege.Analytics.KoSAnalytics.UnitPlayed(index, peasantPrefabs != null && index >= 0 && index < peasantPrefabs.Length && peasantPrefabs[index] != null
+            ? peasantPrefabs[index].name : "slot_" + index);
 
         // In multiplayer, delegate spawn request through NetworkBattleBridge RPC
         if (NetworkBattleBridge.Instance != null && NetworkBattleBridge.Instance.IsMultiplayer)
@@ -103,6 +108,7 @@ public class PeasantButtonSpawner : MonoBehaviour
 
     public void SpawnPeasantDirect(int targetTeam, int index)
     {
+        if (GameManager.MatchDecided) return;
         EnsurePrefabsLoaded();
         Transform targetSpawnPoint = GetSpawnPoint();
         if (targetSpawnPoint == null) return;
@@ -149,6 +155,7 @@ public class PeasantButtonSpawner : MonoBehaviour
     /// </summary>
     public void SpawnAtExactLocation(int targetTeam, int index, Vector3 exactPos, Quaternion exactRot, int netId)
     {
+        if (GameManager.MatchDecided) return;
         EnsurePrefabsLoaded();
 
         if (peasantPrefabs == null || peasantPrefabs.Length == 0) return;

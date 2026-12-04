@@ -1,0 +1,13 @@
+{
+  "name": "kings-of-siege-liveops",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kings of Siege admin panel and live ops backend (missions, store, daily rewards, offers, ads).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -8452,7 +8452,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -18469,7 +18469,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -18570,6 +18570,52 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 288409920}
   m_CullTransparentMesh: 1
+--- !u!28 &289810579
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: JuicyHealthBar_WhiteTex
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 3
+  m_Width: 2
+  m_Height: 2
+  m_CompleteImageSize: 16
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 1
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 1
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 0
+    m_WrapV: 0
+    m_WrapW: 0
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 16
+  _typelessdata: ffffffffffffffffffffffffffffffff
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 
 --- !u!1 &291152131
 GameObject:
   m_ObjectHideFlags: 0
@@ -22224,7 +22270,6 @@ MonoBehaviour:
   fillRate: 0.8
   isFilling: 1
   fillImage: {fileID: 346929917}
-  ghostFillImage: {fileID: 0}
   segmentNumberText: {fileID: 2078026623}
   textFormat: '{0}'
   goldenBadgeRect: {fileID: 1261056602}
@@ -23738,7 +23783,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -24794,7 +24839,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -27599,7 +27644,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -29284,7 +29329,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -29590,7 +29635,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -33896,7 +33941,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -42540,52 +42585,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 732968441}
   m_CullTransparentMesh: 1
---- !u!28 &734116301
-Texture2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: JuicyHealthBar_WhiteTex
-  m_ImageContentsHash:
-    serializedVersion: 2
-    Hash: 00000000000000000000000000000000
-  m_IsAlphaChannelOptional: 0
-  serializedVersion: 3
-  m_Width: 2
-  m_Height: 2
-  m_CompleteImageSize: 16
-  m_MipsStripped: 0
-  m_TextureFormat: 4
-  m_MipCount: 1
-  m_IsReadable: 1
-  m_IsPreProcessed: 0
-  m_IgnoreMipmapLimit: 1
-  m_MipmapLimitGroupName: 
-  m_StreamingMipmaps: 0
-  m_StreamingMipmapsPriority: 0
-  m_VTOnly: 0
-  m_AlphaIsTransparency: 0
-  m_ImageCount: 1
-  m_TextureDimension: 2
-  m_TextureSettings:
-    serializedVersion: 2
-    m_FilterMode: 1
-    m_Aniso: 1
-    m_MipBias: 0
-    m_WrapU: 0
-    m_WrapV: 0
-    m_WrapW: 0
-  m_LightmapFormat: 0
-  m_ColorSpace: 1
-  m_PlatformBlob: 
-  image data: 16
-  _typelessdata: ffffffffffffffffffffffffffffffff
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path: 
 --- !u!1 &735550214
 GameObject:
   m_ObjectHideFlags: 0
@@ -48544,217 +48543,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 861163709}
   m_CullTransparentMesh: 1
---- !u!213 &867746248
-Sprite:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: JuicyHealthBar_WhiteSprite
-  m_Rect:
-    serializedVersion: 2
-    x: 0
-    y: 0
-    width: 2
-    height: 2
-  m_Offset: {x: 0, y: 0}
-  m_Border: {x: 0, y: 0, z: 0, w: 0}
-  m_PixelsToUnits: 100
-  m_Pivot: {x: 0.5, y: 0.5}
-  m_Extrude: 0
-  m_IsPolygon: 0
-  m_AtlasName: 
-  m_PackingTag: 
-  m_RenderDataKey:
-    00000000000000000000000000000000: 0
-  m_AtlasTags: []
-  m_SpriteAtlas: {fileID: 0}
-  m_RD:
-    serializedVersion: 3
-    texture: {fileID: 734116301}
-    alphaTexture: {fileID: 0}
-    secondaryTextures: []
-    m_SubMeshes:
-    - serializedVersion: 2
-      firstByte: 0
-      indexCount: 6
-      topology: 0
-      baseVertex: 0
-      firstVertex: 0
-      vertexCount: 4
-      localAABB:
-        m_Center: {x: 0, y: 0, z: 0}
-        m_Extent: {x: 0, y: 0, z: 0}
-    m_IndexBuffer: 000001000200020001000300
-    m_VertexData:
-      serializedVersion: 3
-      m_VertexCount: 4
-      m_Channels:
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 3
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 1
-        offset: 0
-        format: 0
-        dimension: 2
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      m_DataSize: 80
-      _typelessdata: 0ad723bc0ad7233c000000000ad7233c0ad7233c000000000ad723bc0ad723bc000000000ad7233c0ad723bc000000000000000000000000000000000000000000000000000000000000000000000000
-    m_Bindpose: []
-    textureRect:
-      serializedVersion: 2
-      x: 0
-      y: 0
-      width: 2
-      height: 2
-    textureRectOffset: {x: 0, y: 0}
-    atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
-    uvTransform: {x: 100, y: 1, z: 100, w: 1}
-    downscaleMultiplier: 1
-  m_AtlasRD:
-    serializedVersion: 3
-    texture: {fileID: 734116301}
-    alphaTexture: {fileID: 0}
-    secondaryTextures: []
-    m_SubMeshes:
-    - serializedVersion: 2
-      firstByte: 0
-      indexCount: 6
-      topology: 0
-      baseVertex: 0
-      firstVertex: 0
-      vertexCount: 4
-      localAABB:
-        m_Center: {x: 0, y: 0, z: 0}
-        m_Extent: {x: 0, y: 0, z: 0}
-    m_IndexBuffer: 000001000200020001000300
-    m_VertexData:
-      serializedVersion: 3
-      m_VertexCount: 4
-      m_Channels:
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 3
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 1
-        offset: 0
-        format: 0
-        dimension: 2
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      m_DataSize: 80
-      _typelessdata: 0ad723bc0ad7233c000000000ad7233c0ad7233c000000000ad723bc0ad723bc000000000ad7233c0ad723bc000000000000000000000000000000000000000000000000000000000000000000000000
-    m_Bindpose: []
-    textureRect:
-      serializedVersion: 2
-      x: 0
-      y: 0
-      width: 2
-      height: 2
-    textureRectOffset: {x: 0, y: 0}
-    atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 64
-    uvTransform: {x: 100, y: 1, z: 100, w: 1}
-    downscaleMultiplier: 1
-  m_PhysicsShape: []
-  m_Bones: []
-  m_ScriptableObjects: []
-  m_SpriteID: 
 --- !u!1 &868712328
 GameObject:
   m_ObjectHideFlags: 0
@@ -50204,7 +49992,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -58226,7 +58014,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -60069,7 +59857,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -66197,7 +65985,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -66537,7 +66325,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -66922,7 +66710,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -68605,7 +68393,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -69207,7 +68995,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -74917,7 +74705,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -75224,7 +75012,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -77647,7 +77435,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -84209,7 +83997,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1502091975
 RectTransform:
   m_ObjectHideFlags: 0
@@ -85155,6 +84943,217 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 1298247005312538087, guid: 0d27cde76734b7e4bad53433c7bf27f7, type: 3}
   m_PrefabInstance: {fileID: 559332119}
   m_PrefabAsset: {fileID: 0}
+--- !u!213 &1526622113
+Sprite:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: JuicyHealthBar_WhiteSprite
+  m_Rect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 2
+    height: 2
+  m_Offset: {x: 0, y: 0}
+  m_Border: {x: 0, y: 0, z: 0, w: 0}
+  m_PixelsToUnits: 100
+  m_Pivot: {x: 0.5, y: 0.5}
+  m_Extrude: 0
+  m_IsPolygon: 0
+  m_AtlasName: 
+  m_PackingTag: 
+  m_RenderDataKey:
+    00000000000000000000000000000000: 0
+  m_AtlasTags: []
+  m_SpriteAtlas: {fileID: 0}
+  m_RD:
+    serializedVersion: 3
+    texture: {fileID: 289810579}
+    alphaTexture: {fileID: 0}
+    secondaryTextures: []
+    m_SubMeshes:
+    - serializedVersion: 2
+      firstByte: 0
+      indexCount: 6
+      topology: 0
+      baseVertex: 0
+      firstVertex: 0
+      vertexCount: 4
+      localAABB:
+        m_Center: {x: 0, y: 0, z: 0}
+        m_Extent: {x: 0, y: 0, z: 0}
+    m_IndexBuffer: 000001000200020001000300
+    m_VertexData:
+      serializedVersion: 3
+      m_VertexCount: 4
+      m_Channels:
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 3
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 1
+        offset: 0
+        format: 0
+        dimension: 2
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      m_DataSize: 80
+      _typelessdata: 0ad723bc0ad7233c000000000ad7233c0ad7233c000000000ad723bc0ad723bc000000000ad7233c0ad723bc000000000000000000000000000000000000000000000000000000000000000000000000
+    m_Bindpose: []
+    textureRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 2
+      height: 2
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: -1, y: -1}
+    settingsRaw: 64
+    uvTransform: {x: 100, y: 1, z: 100, w: 1}
+    downscaleMultiplier: 1
+  m_AtlasRD:
+    serializedVersion: 3
+    texture: {fileID: 289810579}
+    alphaTexture: {fileID: 0}
+    secondaryTextures: []
+    m_SubMeshes:
+    - serializedVersion: 2
+      firstByte: 0
+      indexCount: 6
+      topology: 0
+      baseVertex: 0
+      firstVertex: 0
+      vertexCount: 4
+      localAABB:
+        m_Center: {x: 0, y: 0, z: 0}
+        m_Extent: {x: 0, y: 0, z: 0}
+    m_IndexBuffer: 000001000200020001000300
+    m_VertexData:
+      serializedVersion: 3
+      m_VertexCount: 4
+      m_Channels:
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 3
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 1
+        offset: 0
+        format: 0
+        dimension: 2
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      m_DataSize: 80
+      _typelessdata: 0ad723bc0ad7233c000000000ad7233c0ad7233c000000000ad723bc0ad723bc000000000ad7233c0ad723bc000000000000000000000000000000000000000000000000000000000000000000000000
+    m_Bindpose: []
+    textureRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 2
+      height: 2
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: -1, y: -1}
+    settingsRaw: 64
+    uvTransform: {x: 100, y: 1, z: 100, w: 1}
+    downscaleMultiplier: 1
+  m_PhysicsShape: []
+  m_Bones: []
+  m_ScriptableObjects: []
+  m_SpriteID: 
 --- !u!1 &1527352565
 GameObject:
   m_ObjectHideFlags: 0
@@ -85757,8 +85756,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   barType: 2
-  worldOffset: {x: 0, y: 8.5, z: 0}
-  barSize: {x: 260, y: 30}
+  worldOffset: {x: 0, y: 13.95, z: 0}
+  barSize: {x: 260, y: 56.5}
   targetWorldWidth: 5
   showHpText: 1
   friendlyColor: {r: 0.04, g: 0.52, b: 0.89, a: 1}
@@ -85770,7 +85769,7 @@ MonoBehaviour:
   ghostDelay: 0.25
   ghostCatchupDuration: 0.45
   punchScaleMagnitude: 0.22
-  enableDamageNumbers: 1
+  enableDamageNumbers: 0
   damageNumberFont: {fileID: 11400000, guid: ca247a3092b7b404dbaa6f4ab43e450c, type: 2}
   uiRoot: {fileID: 1947109032}
   canvas: {fileID: 1947109034}
@@ -95910,7 +95909,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -102049,7 +102048,6 @@ MonoBehaviour:
   fillRate: 0.8
   isFilling: 1
   fillImage: {fileID: 1793715526}
-  ghostFillImage: {fileID: 0}
   segmentNumberText: {fileID: 2078026623}
   textFormat: '{0}'
   goldenBadgeRect: {fileID: 1261056602}
@@ -102156,14 +102154,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 0.09433961, g: 0.09433961, b: 0.09433961, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 13c73c16ccdc94217a92e8ae0a1aa106, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -106586,7 +106584,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -109251,7 +109249,6 @@ MonoBehaviour:
   hudPlayerName: {fileID: 0}
   hudOpponentName: {fileID: 1456162171}
   playerAvatarPool:
-  - {fileID: 21300000, guid: c3890b97bf4df6b4a8933af41807fefc, type: 3}
   - {fileID: 21300000, guid: fc116652fde2aa04da83d99fcc6abae5, type: 3}
   - {fileID: 21300000, guid: 5bcb87bedbc8d9a43a531fb316dce246, type: 3}
   - {fileID: 21300000, guid: 4ca9d6ba6f7f5664380bd184e939c365, type: 3}
@@ -109262,20 +109259,14 @@ MonoBehaviour:
   - {fileID: 21300000, guid: b92edffa54b2a5a46be20a97e69b2500, type: 3}
   - {fileID: 21300000, guid: 78f689d1fb39019439f1cb1e18f61496, type: 3}
   - {fileID: 21300000, guid: a10a8f25fcd32c542b2dfa6b962583a2, type: 3}
-  - {fileID: 21300000, guid: d8145cc0a3b9d104a84acc379018f4cd, type: 3}
-  - {fileID: 21300000, guid: 1f7813994cc787444b848338fe470ef5, type: 3}
-  - {fileID: 21300000, guid: 2cf18003538462c4889e147211326778, type: 3}
-  - {fileID: 21300000, guid: d9c34a48cf3849e4fb568cb202cd369a, type: 3}
   opponentAvatarPool:
   - {fileID: 21300000, guid: fc116652fde2aa04da83d99fcc6abae5, type: 3}
-  - {fileID: 21300000, guid: 5bcb87bedbc8d9a43a531fb316dce246, type: 3}
   - {fileID: 21300000, guid: 5bcb87bedbc8d9a43a531fb316dce246, type: 3}
   - {fileID: 21300000, guid: 4ca9d6ba6f7f5664380bd184e939c365, type: 3}
   - {fileID: 21300000, guid: 3b95e59aaedfc8d4089601715cc73541, type: 3}
   - {fileID: 21300000, guid: 265ec9284df901946a100de1faff5bce, type: 3}
   - {fileID: 21300000, guid: c7cae6f07c2db8d4e95ac5f47d2769d8, type: 3}
   - {fileID: 21300000, guid: 9180386e042a4b049a07517940846d3f, type: 3}
-  - {fileID: 21300000, guid: b92edffa54b2a5a46be20a97e69b2500, type: 3}
   - {fileID: 21300000, guid: b92edffa54b2a5a46be20a97e69b2500, type: 3}
   - {fileID: 21300000, guid: 78f689d1fb39019439f1cb1e18f61496, type: 3}
   - {fileID: 21300000, guid: a10a8f25fcd32c542b2dfa6b962583a2, type: 3}
@@ -109643,7 +109634,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -110640,7 +110631,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   activeLoadout: 00000000050000000100000007000000
   powerupDeck: 0000000004000000060000000700000008000000050000000900000001000000
-  cycleToNextInCategoryOnDeploy: 1
+  cycleToNextInCategoryOnDeploy: 0
   buttonSize: {x: 74, y: 82}
   buttonSpacing: 14
   minButtonSpacing: 24
@@ -111512,8 +111503,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   barType: 2
-  worldOffset: {x: 0, y: 8.5, z: 0}
-  barSize: {x: 260, y: 30}
+  worldOffset: {x: 0, y: 13.95, z: 0}
+  barSize: {x: 260, y: 56.5}
   targetWorldWidth: 5
   showHpText: 1
   friendlyColor: {r: 0.04, g: 0.52, b: 0.89, a: 1}
@@ -111525,7 +111516,7 @@ MonoBehaviour:
   ghostDelay: 0.25
   ghostCatchupDuration: 0.45
   punchScaleMagnitude: 0.22
-  enableDamageNumbers: 1
+  enableDamageNumbers: 0
   damageNumberFont: {fileID: 11400000, guid: ca247a3092b7b404dbaa6f4ab43e450c, type: 2}
   uiRoot: {fileID: 1660287861}
   canvas: {fileID: 1660287863}
@@ -118465,7 +118456,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -121685,7 +121676,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 867746248}
+  m_Sprite: {fileID: 1526622113}
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1

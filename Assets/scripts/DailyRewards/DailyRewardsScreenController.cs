@@ -41,6 +41,8 @@ namespace Siege.DailyRewards
             [FormerlySerializedAs("lockIcon")]
             public GameObject claimedOverlay; // dark veil shown when claimed
             public Image glow;           // gold outline for today
+            public GameObject lockBadge; // gold padlock centered over the icon while the day is still locked
+            public GameObject lockShade; // black fade behind the padlock while the day is still locked
         }
 
         [Header("Page")]
@@ -112,6 +114,11 @@ namespace Siege.DailyRewards
         /// <summary>Hook this to the side-panel button_reward OnClick.</summary>
         public void Open()
         {
+            if (!Siege.LiveOps.LiveOpsBridge.FeatureOn("dailyRewards"))
+            {
+                Siege.LiveOps.AdPromptUI.Toast("Daily rewards are closed right now");
+                return;
+            }
             if (pageRoot == null)
             {
                 Debug.LogWarning("[DailyRewards] pageRoot is not set.");
@@ -338,7 +345,7 @@ namespace Siege.DailyRewards
                 bool claimed = i < s.todayIndex || (isToday && !s.canClaim);
                 bool locked = i > s.todayIndex;
 
-                DailyReward r = i < rewards.Count ? rewards[i] : null;
+                DailyReward r = Siege.LiveOps.LiveOpsBridge.DailyReward(rewards, i);
                 // Day labels are prebuilt text in the scene; edit them in the Inspector.
                 if (tile.amountLabel != null) tile.amountLabel.text = r != null ? FormatAmount(r) : "";
                 if (tile.icon != null)
@@ -348,13 +355,24 @@ namespace Siege.DailyRewards
                     tile.icon.color = locked ? new Color(1f, 1f, 1f, 0.85f) : Color.white;
                 }
 
+                if (tile.lockBadge != null) tile.lockBadge.SetActive(locked);
+                if (tile.lockShade != null) tile.lockShade.SetActive(locked);
+                if (tile.body != null)
+                {
+                    // Locked days: dark navy. Today: bright royal blue. Claimed: calm mid blue.
+                    tile.body.color = claimed ? new Color(0.12f, 0.28f, 0.62f, 1f)
+                        : (isToday && s.canClaim) ? new Color(0.20f, 0.48f, 0.98f, 1f)
+                        : new Color(0.04f, 0.11f, 0.30f, 1f);
+                }
                 if (tile.checkmark != null) tile.checkmark.SetActive(claimed);
                 if (tile.claimedOverlay != null) tile.claimedOverlay.SetActive(claimed);
-                if (tile.glow != null) tile.glow.gameObject.SetActive(isToday && s.canClaim);
+                // No yellow outline around today's tile: the bright blue body already marks it.
+                if (tile.glow != null) tile.glow.gameObject.SetActive(false);
 
                 if (tile.frame != null)
                 {
-                    Sprite f = claimed ? claimedFrame : (isToday && s.canClaim) ? todayFrame : upcomingFrame;
+                    // Today uses the normal frame too (the gold frame read as a yellow outline).
+                    Sprite f = claimed ? claimedFrame : upcomingFrame;
                     if (f != null) tile.frame.sprite = f;
                 }
             }
@@ -363,7 +381,9 @@ namespace Siege.DailyRewards
                 subtitleLabel.text = "Streak: " + s.claimedCount + " / " + DailyRewardsManager.DayCount;
 
             if (claimButton != null) claimButton.interactable = s.canClaim;
-            if (claimLabel != null) claimLabel.text = s.canClaim ? "CLAIM" : "CLAIMED";
+            bool adDay = s.canClaim && AdNeededFor(s.todayIndex);
+            if (claimLabel != null) claimLabel.text = !s.canClaim ? "CLAIMED" : adDay ? "WATCH AD" : "CLAIM";
+            if (adDay) Siege.LiveOps.KoSAds.Prepare(AdPlacementFor(s.todayIndex));
             if (claimButtonImage != null)
             {
                 Sprite b = s.canClaim ? claimReadySprite : claimWaitSprite;
@@ -394,19 +414,60 @@ namespace Siege.DailyRewards
         private void UpdateTimer()
         {
             if (timerLabel == null) return;
-            if (lastCanClaim) { timerLabel.text = "Your reward is ready!"; return; }
+            if (lastCanClaim)
+            {
+                int today = DailyRewardsManager.GetStatus().todayIndex;
+                timerLabel.text = AdNeededFor(today)
+                    ? "Watch a short ad to claim Day " + (today + 1) + "!"
+                    : "Your reward is ready!";
+                return;
+            }
             TimeSpan left = DateTime.Now.Date.AddDays(1) - DateTime.Now;
             timerLabel.text = string.Format("Next reward in {0:00}:{1:00}:{2:00}", (int)left.TotalHours, left.Minutes, left.Seconds);
         }
 
         // ── Claim ──────────────────────────────────────────────────────────
 
+        // RV_Daily_Streak_5 / RV_Daily_Streak_7: days 5 and 7 are claimed after a short ad.
+        // Never locks the reward: if no ad may or can play (new player, tutorial, no fill, offline) it's free.
+        private static string AdPlacementFor(int dayIndex)
+            => dayIndex == 4 ? Siege.LiveOps.KoSAdUnits.DailyStreak5
+             : dayIndex == 6 ? Siege.LiveOps.KoSAdUnits.DailyStreak7 : null;
+
+        private static bool AdNeededFor(int dayIndex)
+        {
+            string p = AdPlacementFor(dayIndex);
+            return p != null && Siege.LiveOps.KoSAds.GateWillShowAd(p);
+        }
+
+        private bool waitingForAd;
+
         private void OnClaimPressed()
+        {
+            if (claimAnimating || waitingForAd) return;
+            var status = DailyRewardsManager.GetStatus();
+            if (!status.canClaim) return;
+
+            string placement = AdPlacementFor(status.todayIndex);
+            if (placement == null) { ClaimToday(); return; }
+
+            waitingForAd = true;
+            Siege.LiveOps.KoSAds.Gate(placement,
+                () => { waitingForAd = false; if (this != null) ClaimToday(); },
+                msg =>
+                {
+                    waitingForAd = false;
+                    Siege.LiveOps.AdPromptUI.Toast(msg);
+                    if (claimButton != null) ((RectTransform)claimButton.transform).DOPunchAnchorPos(new Vector2(14f, 0f), 0.35f, 14).SetUpdate(true);
+                });
+        }
+
+        private void ClaimToday()
         {
             if (claimAnimating) return;
             if (!DailyRewardsManager.TryClaim(out int dayIndex)) return;
 
-            DailyReward r = dayIndex < rewards.Count ? rewards[dayIndex] : null;
+            DailyReward r = Siege.LiveOps.LiveOpsBridge.DailyReward(rewards, dayIndex);
             if (r != null)
             {
                 GrantReward(r);

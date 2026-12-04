@@ -77,6 +77,19 @@ public class MatchResultPanel : MonoBehaviour
     private TextMeshProUGUI towersValue, trophyDeltaText, trophyTotalText, coinText;
     private readonly List<RectTransform> rows = new List<RectTransform>();
     private Button mainMenuButton, playAgainButton;
+
+    // Rewarded "x2 gold" offer that pops onto the Gold plaque after the count-up
+    private const float AD_X = 245f;            // button centre on the plaque
+    private const float COIN_X = 170f;          // gold value position without the offer
+    private const float COIN_X_WITH_AD = 40f;   // gold value slides left to make room
+    private const float AD_RIBBON_Y = 440f;     // popup layout (box-local)
+    private const float AD_COIN_Y = 140f;
+    private RectTransform adPopup, adBox, adRibbon, adGlowRect, adCoinRect, adWatchRect;
+    private Image adDim;
+    private CanvasGroup adPopupGroup;
+    private TextMeshProUGUI adAmountText, adHintText, adStamp;
+    private Tween adOfferDelay;
+    private bool adClaimed, adBusy, adOfferShown;
     private RectTransform mainMenuRect, playAgainRect;
     private AudioSource audioSource;
 
@@ -104,6 +117,7 @@ public class MatchResultPanel : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopLooping();
         KillTweens();
         if (instance == this) instance = null;
         if (canvas != null) Destroy(canvas.gameObject);
@@ -175,6 +189,7 @@ public class MatchResultPanel : MonoBehaviour
 
     public void Hide()
     {
+        StopLooping();
         KillTweens();
         IsShowing = false;
         if (canvas != null) canvas.gameObject.SetActive(false);
@@ -194,7 +209,7 @@ public class MatchResultPanel : MonoBehaviour
 
         glowImage.sprite = victory ? victoryGlowSprite : defeatGlowSprite;
         glowImage.color = new Color(1f, 1f, 1f, draw ? 0.35f : 0.8f);
-        particlesRect.gameObject.SetActive(victory);
+        if (particlesRect != null) particlesRect.gameObject.SetActive(victory);
         laurelRect.gameObject.SetActive(victory);
 
         // Names and avatars (same ones the VS intro showed)
@@ -228,6 +243,7 @@ public class MatchResultPanel : MonoBehaviour
         trophyDeltaText.color = delta > 0 ? Win : delta < 0 ? Loss : Cream;
         trophyTotalText.text = "Total " + PlayerProfileData.Format(PlayerProfileData.Trophies);
         coinText.text = "0";
+        ResetAdOffer();
 
         // Play Again goes through the main menu's matchmaking, so it works for every mode
         playAgainButton.gameObject.SetActive(true);
@@ -322,7 +338,7 @@ public class MatchResultPanel : MonoBehaviour
         dim.color = defeat ? new Color(0.12f, 0f, 0f, 0f) : new Color(0f, 0f, 0f, 0f);
         glowRect.localScale = Vector3.zero;
         glowRect.localEulerAngles = Vector3.zero;
-        particlesRect.localScale = Vector3.zero;
+        if (particlesRect != null) particlesRect.localScale = Vector3.zero;
         laurelRect.localScale = Vector3.zero;
         bannerRect.anchoredPosition = new Vector2(0f, 1400f);
         bannerRect.localScale = victory ? new Vector3(0.2f, 1f, 1f) : Vector3.one;
@@ -359,8 +375,16 @@ public class MatchResultPanel : MonoBehaviour
         foreach (var piece in confetti) piece.gameObject.SetActive(false);
 
         KoSAudio.StopMusic(0.5f);
-        if ((victory ? victorySound : defeatSound) == null) KoSAudio.Play2D(victory ? "victory_jingle" : "defeat_jingle");
-        Play(victory ? victorySound : defeatSound, 0.9f);
+        // Custom result sounds (Assets/Resources/Audio/Result): victory / loose; a draw keeps the old jingle.
+        LoadResultClips();
+        AudioClip endClip = victory ? resVictory : (defeat ? resLoose : null);
+        if (defeat && resLoose != null) PlayLooping(resLoose); // loose.mp3 loops on the Defeat screen
+        else if (endClip != null) Play(endClip, 1f, 1f, null);
+        else
+        {
+            if ((victory ? victorySound : defeatSound) == null) KoSAudio.Play2D(victory ? "victory_jingle" : "defeat_jingle");
+            Play(victory ? victorySound : defeatSound, 0.9f);
+        }
 
         int delta = ProfileProgress.LastTrophyDelta;
         int coins = ProfileProgress.LastCoinReward;
@@ -390,7 +414,11 @@ public class MatchResultPanel : MonoBehaviour
             RectTransform s = stars[idx].rectTransform;
             if (earned)
             {
-                showSeq.AppendCallback(() => Play(popSound, 0.8f, 1f + idx * 0.15f));
+                showSeq.AppendCallback(() =>
+                {
+                    if (resStar != null) Play(resStar, 1f, 1f + idx * 0.08f, null); // each star a little higher
+                    else Play(popSound, 0.8f, 1f + idx * 0.15f);
+                });
                 showSeq.Append(s.DOScale(1.5f, 0.18f).SetEase(Ease.OutQuad));
                 showSeq.Join(s.DOLocalRotate(new Vector3(0f, 0f, STAR_TILTS[idx] - 360f), 0.32f, RotateMode.FastBeyond360).SetEase(Ease.OutCubic));
                 showSeq.Append(s.DOScale(1f, 0.16f).SetEase(Ease.OutBack, 3f));
@@ -427,7 +455,12 @@ public class MatchResultPanel : MonoBehaviour
         if (playAgainButton.gameObject.activeSelf)
             showSeq.Insert(showSeq.Duration() - 0.27f, playAgainRect.DOScale(1f, 0.35f).SetEase(Ease.OutElastic, 1f, 0.5f));
 
-        showSeq.OnComplete(() => StartIdle(victory));
+        showSeq.OnComplete(() =>
+        {
+            StartIdle(victory);
+            // Offer the bonus a moment after everything has landed, so the result itself reads first
+            adOfferDelay = DOVirtual.DelayedCall(0.45f, TryShowAdOffer, true);
+        });
 
         // Buttons are live from the start; tapping the backdrop skips the animation
         rootGroup.interactable = true;
@@ -449,7 +482,7 @@ public class MatchResultPanel : MonoBehaviour
         showSeq.Append(bannerRect.DOPunchScale(new Vector3(0.12f, 0.12f, 0f), 0.35f, 7, 0.6f));
         showSeq.Join(bannerText.DOColor(Color.white, 0.08f).SetLoops(2, LoopType.Yoyo));
         showSeq.Join(laurelRect.DOScale(1f, 0.4f).SetEase(Ease.OutBack, 2.5f));
-        showSeq.Join(particlesRect.DOScale(1f, 0.45f).SetEase(Ease.OutBack));
+        if (particlesRect != null) showSeq.Join(particlesRect.DOScale(1f, 0.45f).SetEase(Ease.OutBack));
 
         // Card springs up, shields swing in from the sides
         showSeq.Append(cardRect.DOAnchorPosY(CARD_Y, 0.4f).SetEase(Ease.OutBack, 1.2f));
@@ -498,7 +531,7 @@ public class MatchResultPanel : MonoBehaviour
             idleTweens.Add(bannerRect.DOAnchorPosY(BANNER_Y + 10f, 1.4f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true));
             idleTweens.Add(bannerText.transform.DOScale(1.05f, 0.9f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true));
             idleTweens.Add(playerCrown.DOAnchorPosY(CROWN_REST.y + 10f, 1.1f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true));
-            idleTweens.Add(particlesRect.DORotate(new Vector3(0f, 0f, 360f), 30f, RotateMode.FastBeyond360)
+            if (particlesRect != null) idleTweens.Add(particlesRect.DORotate(new Vector3(0f, 0f, 360f), 30f, RotateMode.FastBeyond360)
                 .SetLoops(-1, LoopType.Restart).SetEase(Ease.Linear).SetUpdate(true));
 
             Sequence twinkle = DOTween.Sequence().SetUpdate(true).SetLoops(-1);
@@ -520,6 +553,224 @@ public class MatchResultPanel : MonoBehaviour
 
         RectTransform primary = playAgainButton.gameObject.activeSelf ? playAgainRect : mainMenuRect;
         idleTweens.Add(primary.DOScale(1.07f, 0.7f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true));
+    }
+
+    // ───────────────────────────── Rewarded ad: "Bonus gold" popup ─────────────────────────────
+    // Opt-in only. After the result animation a popup offers to double the match gold with a rewarded ad.
+    // It appears only when KoSAds allows an ad (kill switch, daily cap, new-player grace, tutorial),
+    // at most once per match, and "No thanks" always closes it.
+
+    private void BuildAdOffer(RectTransform goldRow)
+    {
+        // "DOUBLED!" stamp on the Gold plaque once the reward is in
+        adStamp = NewText("Doubled", goldRow, "DOUBLED!", 40f, Win, titleFont);
+        adStamp.enableAutoSizing = true;
+        adStamp.fontSizeMin = 22f;
+        adStamp.fontSizeMax = 40f;
+        Place(adStamp.rectTransform, new Vector2(AD_X, 4f), new Vector2(180f, 60f));
+        adStamp.rectTransform.localEulerAngles = new Vector3(0f, 0f, -8f);
+        adStamp.gameObject.SetActive(false);
+    }
+
+    private void BuildAdPopup(RectTransform root)
+    {
+        adPopup = NewRect("AdDoublePopup", root);
+        Stretch(adPopup);
+        adPopupGroup = adPopup.gameObject.AddComponent<CanvasGroup>();
+
+        adDim = NewImage("Dim", adPopup, null, new Color(0f, 0f, 0f, 0.82f));
+        Stretch(adDim.rectTransform);
+        adDim.raycastTarget = true;                          // blocks the result screen behind it
+
+        // Same ornate panel as the result card
+        Image box = NewImage("Box", adPopup, panelSprite, Color.white);
+        adBox = box.rectTransform;
+        Place(adBox, new Vector2(0f, -20f), new Vector2(640f, 911f));   // 487 x 693 art ratio
+
+        // Turning glow behind a big coin with an "x2" badge
+        Image glow = NewImage("Glow", adBox, victoryGlowSprite, new Color(1f, 0.9f, 0.45f, 0.75f));
+        glow.preserveAspect = true;
+        adGlowRect = glow.rectTransform;
+        Place(adGlowRect, new Vector2(0f, AD_COIN_Y), new Vector2(480f, 480f));
+
+        Image coin = NewImage("Coin", adBox, coinSprite, Color.white);
+        coin.preserveAspect = true;
+        adCoinRect = coin.rectTransform;
+        Place(adCoinRect, new Vector2(0f, AD_COIN_Y), new Vector2(220f, 220f));
+
+        Image badge = NewImage("X2", adCoinRect, null, new Color(0.13f, 0.55f, 0.2f, 1f));
+        Place(badge.rectTransform, new Vector2(112f, 72f), new Vector2(110f, 66f));
+        badge.rectTransform.localEulerAngles = new Vector3(0f, 0f, -10f);
+        var x2 = NewText("Text", badge.rectTransform, "x2", 46f, Color.white, titleFont);
+        Stretch(x2.rectTransform);
+
+        var sub = NewText("Subtitle", adBox, "Watch a short ad to double your gold", 32f, Muted, bodyFont);
+        sub.enableAutoSizing = true;
+        sub.fontSizeMin = 20f;
+        sub.fontSizeMax = 32f;
+        Place(sub.rectTransform, new Vector2(0f, -5f), new Vector2(430f, 50f));
+
+        adAmountText = NewText("Amount", adBox, "+0", 88f, Gold, titleFont);
+        Place(adAmountText.rectTransform, new Vector2(0f, -80f), new Vector2(460f, 110f));
+
+        adHintText = NewText("Hint", adBox, "", 26f, Muted, bodyFont);
+        Place(adHintText.rectTransform, new Vector2(0f, -145f), new Vector2(430f, 40f));
+
+        Button watch = NewButton("Btn_WatchAd", adBox, primaryButtonSprite, "WATCH AD", new Vector2(0f, -245f), out adWatchRect);
+        Image tag = NewImage("AdTag", adWatchRect, null, new Color(0.12f, 0.14f, 0.3f, 1f));
+        Place(tag.rectTransform, new Vector2(-128f, 58f), new Vector2(70f, 38f));
+        var tagText = NewText("Text", tag.rectTransform, "AD", 26f, Gold, titleFont);
+        Stretch(tagText.rectTransform);
+        watch.onClick.AddListener(OnAdWatchPressed);
+
+        // Quiet way out, always visible
+        var noText = NewText("NoThanks", adBox, "No thanks", 34f, Muted, bodyFont);
+        Place(noText.rectTransform, new Vector2(0f, -350f), new Vector2(300f, 60f));
+        noText.raycastTarget = true;
+        var no = noText.gameObject.AddComponent<Button>();
+        no.transition = Selectable.Transition.None;
+        no.onClick.AddListener(() => CloseAdPopup(null));
+
+        // Ribbon title over the top edge
+        Image ribbon = NewImage("Ribbon", adBox, victoryRibbonSprite, Color.white);
+        adRibbon = ribbon.rectTransform;
+        Place(adRibbon, new Vector2(0f, AD_RIBBON_Y), new Vector2(640f, 174f));   // 350 x 95 art ratio
+        var title = NewText("Title", adRibbon, "BONUS GOLD", 64f, Gold, titleFont);
+        title.enableAutoSizing = true;
+        title.fontSizeMin = 36f;
+        title.fontSizeMax = 64f;
+        Place(title.rectTransform, new Vector2(0f, 10f), new Vector2(520f, 100f));
+
+        adPopup.gameObject.SetActive(false);
+    }
+
+    private void KillAdPopupTweens()
+    {
+        if (adPopup == null) return;
+        adPopupGroup.DOKill();
+        adBox.DOKill();
+        adRibbon.DOKill();
+        adGlowRect.DOKill();
+        adCoinRect.DOKill();
+        adWatchRect.DOKill();
+    }
+
+    private void ResetAdOffer()
+    {
+        adClaimed = adBusy = adOfferShown = false;
+        if (adOfferDelay != null) { adOfferDelay.Kill(); adOfferDelay = null; }
+        if (adPopup != null) { KillAdPopupTweens(); adPopup.gameObject.SetActive(false); }
+        if (adStamp != null) { adStamp.transform.DOKill(); adStamp.gameObject.SetActive(false); }
+        coinText.rectTransform.DOKill();
+        coinText.rectTransform.anchoredPosition = new Vector2(COIN_X, coinText.rectTransform.anchoredPosition.y);
+        coinText.color = Cream;
+    }
+
+    private void TryShowAdOffer()
+    {
+        adOfferDelay = null;
+        if (adClaimed || adOfferShown || leaving || !IsShowing || adPopup == null) return;
+        int coins = ProfileProgress.LastCoinReward;
+        string placement = Siege.LiveOps.KoSAds.MatchDoublePlacement;
+        if (coins <= 0 || !Siege.LiveOps.KoSAds.CanShow(placement)) return;
+        adOfferShown = true;
+        Siege.Analytics.KoSAnalytics.AdOfferShown(placement, coins + " gold");
+
+        adAmountText.text = "+" + PlayerProfileData.Format(coins * 2);
+        int left = Siege.LiveOps.KoSAds.RemainingToday(placement);
+        adHintText.text = left < 0 ? "" : left + (left == 1 ? " ad" : " ads") + " left today";
+
+        KillAdPopupTweens();
+        adPopup.gameObject.SetActive(true);
+        adPopupGroup.alpha = 0f;
+        adPopupGroup.interactable = adPopupGroup.blocksRaycasts = true;
+        adBox.localScale = Vector3.one * 0.6f;
+        adRibbon.anchoredPosition = new Vector2(0f, AD_RIBBON_Y + 300f);
+        adGlowRect.localScale = Vector3.zero;
+        adGlowRect.localEulerAngles = Vector3.zero;
+        adCoinRect.localScale = Vector3.zero;
+        adCoinRect.anchoredPosition = new Vector2(0f, AD_COIN_Y);
+        adWatchRect.localScale = Vector3.one;
+
+        Sequence s = DOTween.Sequence().SetUpdate(true).SetTarget(adBox);
+        s.Append(adPopupGroup.DOFade(1f, 0.2f));
+        s.Join(adBox.DOScale(1f, 0.4f).SetEase(Ease.OutBack, 1.6f));
+        s.Append(adRibbon.DOAnchorPosY(AD_RIBBON_Y, 0.35f).SetEase(Ease.OutBack, 1.3f));
+        s.Join(adGlowRect.DOScale(1f, 0.4f).SetEase(Ease.OutCubic));
+        s.Join(adCoinRect.DOScale(1f, 0.45f).SetEase(Ease.OutBack, 2.5f));
+        s.AppendCallback(() =>
+        {
+            BurstConfetti(adCoinRect.position, 8, 200f, coinSprite);
+            adGlowRect.DORotate(new Vector3(0f, 0f, -360f), 8f, RotateMode.FastBeyond360)
+                .SetLoops(-1, LoopType.Restart).SetEase(Ease.Linear).SetUpdate(true);
+            adCoinRect.DOAnchorPosY(AD_COIN_Y + 12f, 1.1f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true);
+            adWatchRect.DOScale(1.07f, 0.65f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine).SetUpdate(true);
+        });
+        Play(popSound, 0.8f, 1.2f);
+    }
+
+    private void OnAdWatchPressed()
+    {
+        if (adClaimed || adBusy || leaving) return;
+        string placement = Siege.LiveOps.KoSAds.MatchDoublePlacement;
+        int coins = ProfileProgress.LastCoinReward;
+        adBusy = true;
+        Siege.LiveOps.KoSAds.Show(placement,
+            () => { adBusy = false; GrantDouble(coins); },
+            msg =>
+            {
+                adBusy = false;
+                Siege.LiveOps.AdPromptUI.Toast(msg);
+                if (this == null || adWatchRect == null) return;
+                adWatchRect.DOPunchAnchorPos(new Vector2(14f, 0f), 0.35f, 14).SetUpdate(true);
+                // Capped or switched off: close instead of leaving a button that can't work
+                if (!Siege.LiveOps.KoSAds.CanShow(placement)) CloseAdPopup(null);
+            });
+    }
+
+    private void CloseAdPopup(TweenCallback then)
+    {
+        if (adPopup == null || !adPopup.gameObject.activeSelf) { if (then != null) then(); return; }
+        KillAdPopupTweens();
+        adPopupGroup.interactable = false;
+        Sequence s = DOTween.Sequence().SetUpdate(true).SetTarget(adBox);
+        s.Append(adBox.DOScale(0.85f, 0.18f).SetEase(Ease.InBack));
+        s.Join(adPopupGroup.DOFade(0f, 0.18f));
+        s.OnComplete(() =>
+        {
+            adPopup.gameObject.SetActive(false);
+            if (then != null) then();
+        });
+    }
+
+    private void GrantDouble(int coins)
+    {
+        if (adClaimed) return;
+        adClaimed = true;
+        Siege.Analytics.KoSAnalytics.TagSource("ad_match_double");
+        Siege.Shop.PlayerWallet.AddCoins(coins);           // the ad's reward: the same gold again
+        if (this == null || coinText == null || !IsShowing) return;   // screen already gone: reward still granted
+        CloseAdPopup(() => PlayDoubleOnPlaque(coins));
+    }
+
+    // The Gold plaque counts up to the doubled total, coins burst, and a "DOUBLED!" stamp lands.
+    private void PlayDoubleOnPlaque(int coins)
+    {
+        int total = coins * 2;
+        coinText.color = Gold;
+        coinText.rectTransform.DOAnchorPosX(COIN_X_WITH_AD, 0.25f).SetEase(Ease.OutCubic).SetUpdate(true);
+        DOTween.To(() => coins, v => coinText.text = "+" + PlayerProfileData.Format(v), total, 0.8f)
+            .SetEase(Ease.OutCubic).SetUpdate(true)
+            .OnComplete(() => coinText.transform.DOPunchScale(Vector3.one * 0.4f, 0.35f, 6).SetUpdate(true));
+        BurstConfetti(RowWorldPos(2), 14, 260f, coinSprite);
+        Shake(10f);
+        Play(popSound, 0.9f, 1.35f);
+
+        adStamp.gameObject.SetActive(true);
+        adStamp.transform.localScale = Vector3.one * 2.4f;
+        adStamp.alpha = 0f;
+        DOTween.To(() => adStamp.alpha, a => adStamp.alpha = a, 1f, 0.15f).SetDelay(0.2f).SetUpdate(true);
+        adStamp.transform.DOScale(1f, 0.3f).SetDelay(0.2f).SetEase(Ease.OutBack, 2f).SetUpdate(true);
     }
 
     // ───────────────────────────── FX helpers ─────────────────────────────
@@ -606,12 +857,38 @@ public class MatchResultPanel : MonoBehaviour
         foreach (var p in confetti) if (p != null) p.gameObject.SetActive(false);
     }
 
-    private void Play(AudioClip clip, float volume, float pitch = 1f)
+    private void Play(AudioClip clip, float volume, float pitch = 1f, string id = "result")
     {
         if (clip == null) return;
         if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.pitch = pitch;
-        KoSAudio.PlayOneShot(audioSource, clip, volume, "result");
+        KoSAudio.PlayOneShot(audioSource, clip, volume, id);
+    }
+
+    // Own AudioSource (not the shared SFX pool) so the clip is never voice-stolen or cut short.
+    private AudioSource loopSource;
+    private void PlayLooping(AudioClip clip)
+    {
+        if (loopSource == null) loopSource = gameObject.AddComponent<AudioSource>();
+        loopSource.playOnAwake = false;
+        loopSource.spatialBlend = 0f;
+        loopSource.loop = true;
+        loopSource.clip = clip;
+        loopSource.volume = 1f;
+        loopSource.pitch = 1f;
+        loopSource.Play();
+    }
+    private void StopLooping()
+    {
+        if (loopSource != null) loopSource.Stop();
+    }
+
+    private static AudioClip resVictory, resLoose, resStar;
+    private static void LoadResultClips()
+    {
+        if (resVictory == null) resVictory = Resources.Load<AudioClip>("Audio/Result/victory");
+        if (resLoose == null) resLoose = Resources.Load<AudioClip>("Audio/Result/loose");
+        if (resStar == null) resStar = Resources.Load<AudioClip>("Audio/Result/star_sound");
     }
 
     private static void EnsureEventSystem()
@@ -701,7 +978,8 @@ public class MatchResultPanel : MonoBehaviour
         trophyTotalText = NewText("Total", trophyRow, "", 26f, Gold, bodyFont);
         trophyTotalText.alignment = TextAlignmentOptions.Left;
         Place(trophyTotalText.rectTransform, new Vector2(-50f, -24f), new Vector2(330f, 34f));
-        BuildStatRow(cardRect, -355f, coinSprite, "Gold", out coinText);
+        RectTransform goldRow = BuildStatRow(cardRect, -355f, coinSprite, "Gold", out coinText);
+        BuildAdOffer(goldRow);
 
         // Buttons
         mainMenuButton = NewButton("Btn_MainMenu", cardRect, secondaryButtonSprite, "MAIN MENU", new Vector2(-180f, -500f), out mainMenuRect);
@@ -717,8 +995,8 @@ public class MatchResultPanel : MonoBehaviour
         crownTop.preserveAspect = true;
         Place(crownTop.rectTransform, new Vector2(0f, 6f), new Vector2(140f, 118f));
 
-        particlesRect = NewImage("Sparkles", rootRt, particlesSprite, Color.white).rectTransform;
-        Place(particlesRect, new Vector2(0f, BANNER_Y), new Vector2(900f, 840f));
+        // particlesRect = NewImage("Sparkles", rootRt, particlesSprite, Color.white).rectTransform;
+        // Place(particlesRect, new Vector2(0f, BANNER_Y), new Vector2(900f, 840f));
 
         bannerImage = NewImage("Banner", rootRt, victoryRibbonSprite, Color.white);
         bannerRect = bannerImage.rectTransform;
@@ -726,6 +1004,9 @@ public class MatchResultPanel : MonoBehaviour
         bannerText = NewText("Title", bannerRect, "VICTORY", 120f, Gold, titleFont);
         bannerText.characterSpacing = 4f;
         Place(bannerText.rectTransform, new Vector2(0f, 14f), new Vector2(820f, 170f));
+
+        // "Bonus gold" rewarded-ad popup (above the result screen, below the confetti)
+        BuildAdPopup(rootRt);
 
         // Pooled confetti on top of everything (no raycasts, reused every show)
         BuildConfetti(rootRt);
@@ -854,3 +1135,8 @@ public class MatchResultPanel : MonoBehaviour
     [ContextMenu("Preview Defeat")] private void PreviewDefeat() { IsShowing = false; Show(GameManager.MatchResult.Defeat, 0); }
 #endif
 }
+
+
+
+
+// bust4

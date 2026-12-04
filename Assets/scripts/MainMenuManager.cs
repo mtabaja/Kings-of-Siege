@@ -41,7 +41,9 @@ public class MainMenuManager : MonoBehaviourPunCallbacks
     [Header("Juicy UI Integration")]
     [SerializeField] private JuicyMainMenuUI juicyUI;
 
-    private const float MATCH_SEARCH_TIMEOUT = 15f;
+    /// <summary>Each search waits a random time in this range for a real player before a match is started.</summary>
+    private const float MATCH_SEARCH_MIN = 5f;
+    private const float MATCH_SEARCH_MAX = 15f;
 
     private bool isSearchingForMatch = false;
     private bool isStartingMatch = false;
@@ -423,11 +425,11 @@ public class MainMenuManager : MonoBehaviourPunCallbacks
 
     /// <summary>
     /// Shows a countdown while searching for a real opponent. If nobody joins within
-    /// MATCH_SEARCH_TIMEOUT seconds, the player is sent into a match against the AI.
+    /// a random 5 to 15 seconds, the player is sent into a match with a believable opponent.
     /// </summary>
     private IEnumerator MatchSearchTimeoutRoutine()
     {
-        float remaining = MATCH_SEARCH_TIMEOUT;
+        float remaining = Random.Range(MATCH_SEARCH_MIN, MATCH_SEARCH_MAX);
         while (remaining > 0f)
         {
             if (!isSearchingForMatch || opponentFound || isStartingMatch)
@@ -462,8 +464,8 @@ public class MainMenuManager : MonoBehaviourPunCallbacks
         fellBackToAI = true;
         isSearchingForMatch = false;
 
-        Debug.Log("[MainMenu] No opponent found within " + MATCH_SEARCH_TIMEOUT + "s. Starting match vs AI.");
-        SetMatchmakingStatus("No opponent found. Starting battle vs AI...");
+        Debug.Log("[MainMenu] Search ended without a live opponent. Starting match (bot).");
+        SetMatchmakingStatus("Opponent found! Preparing battlefield...");
         OnPlayVsAIClicked();
     }
 

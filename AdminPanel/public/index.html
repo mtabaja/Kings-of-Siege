@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Kings of Siege — Live Ops</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x265c;</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=4">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="loginForm" class="login-box" autocomplete="on">
+    <div class="crest-badge">&#x265c;</div>
+    <h1>Kings of Siege</h1>
+    <p class="muted">Live Ops Control Panel</p>
+    <label><span>Email</span><input id="loginUser" name="username" type="email" autocomplete="username" placeholder="admin@studio.com" required></label>
+    <label><span>Password</span><input id="loginPass" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></label>
+    <button type="submit">Sign in to Dashboard</button>
+    <p id="loginMsg" class="error-text"></p>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <div id="drawerBackdrop" class="backdrop hidden"></div>
+  <aside id="sidebar" class="side">
+    <div class="brand">
+      <span class="crest-mini">&#x265c;</span>
+      <div class="brand-text">Kings of Siege<small>Live Ops Studio</small></div>
+      <button id="closeMenuBtn" class="ghost icon-btn mobile-only" type="button" aria-label="Close menu">&times;</button>
+    </div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div class="who">
+        <span id="whoName" class="who-email"></span>
+        <span id="whoRole" class="role"></span>
+      </div>
+      <button id="logoutBtn" class="ghost full-btn" type="button">Sign out</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div class="top-title-row">
+        <button id="menuBtn" class="ghost icon-btn mobile-only" type="button" aria-label="Open menu">&#9776;</button>
+        <div>
+          <h2 id="pageTitle"></h2>
+          <p id="pageHint" class="muted"></p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="saveState" class="pill"></span>
+        <span id="liveState" class="pill live"></span>
+        <button id="goPublish" class="btn-publish-nav" type="button">Review &amp; publish</button>
+      </div>
+    </header>
+    <div id="banner" class="banner hidden"></div>
+    <section id="page" class="page"></section>
+  </main>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js?v=2"></script>
+<script src="backend.js"></script>
+<script src="catalog.js"></script>
+<script src="validate.js?v=5"></script>
+<script src="app.js?v=6"></script>
+</body>
+</html>

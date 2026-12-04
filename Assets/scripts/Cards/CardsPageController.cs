@@ -46,7 +46,7 @@ public class CardsPageController : MonoBehaviour
     [SerializeField] private TMP_Text elixirAverageText;
     [SerializeField] private Image elixirDotImage;
 
-    [Header("Deck Slots (12 slots: 4 Units + 8 Powerups)")]
+    [Header("Deck Slots (8 slots: 4 Units + 4 Powerups)")]
     [SerializeField] private DeckSlotUI[] deckSlots;
 
     [Header("Deck Panel King/Tower Preview")]
@@ -436,8 +436,8 @@ public class CardsPageController : MonoBehaviour
             else slot.SetEmpty();
         }
 
-        // 8 Powerup slots (4..11)
-        for (int i = 0; i < 8; i++)
+        // 4 Powerup slots (4..7)
+        for (int i = 0; i < CardInventoryManager.MAX_POWERUP_SLOTS; i++)
         {
             int slotIdx = 4 + i;
             if (slotIdx >= deckSlots.Length) break;
@@ -509,7 +509,7 @@ public class CardsPageController : MonoBehaviour
                 ShowSwapBanner(
                     pendingCollectionCard.cardType == CardType.Army 
                         ? "CAN ONLY PLACE IN A BATTLE UNIT SLOT (TOP 4)!" 
-                        : "CAN ONLY PLACE IN A POWERUP SLOT (BOTTOM 8)!"
+                        : "CAN ONLY PLACE IN A POWERUP SLOT (BOTTOM 4)!"
                 );
                 return;
             }

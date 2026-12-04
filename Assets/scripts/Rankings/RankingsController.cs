@@ -235,6 +235,9 @@ namespace Siege.Rankings
             pageGroup.interactable = false;
             pageGroup.DOKill();
             pageGroup.DOFade(0f, 0.15f).SetUpdate(true);
+
+            // Back on the home screen: move the navbar glow back to Home.
+            if (MainMenuController.Instance != null) MainMenuController.Instance.ShowHomeNavGlow();
         }
 
         public void SetBoard(RankingBoard b)

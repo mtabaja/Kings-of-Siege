@@ -155,6 +155,8 @@ public class EnemyAISpawner : MonoBehaviour
 
     public GameObject SpawnSingleEnemy()
     {
+        if (GameManager.MatchDecided) return null;
+
         GameObject prefabToSpawn = GetEnemyPrefab();
         if (prefabToSpawn == null)
         {
@@ -176,6 +178,7 @@ public class EnemyAISpawner : MonoBehaviour
     public GameObject SpawnPrefabAt(GameObject prefabToSpawn, Transform spawnPoint)
     {
         if (prefabToSpawn == null || spawnPoint == null) return null;
+        if (GameManager.MatchDecided) return null;
 
         Vector3 spawnPos = spawnPoint.position;
         if (spawnRadius > 0f)

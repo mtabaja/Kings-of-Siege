@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kings of Siege Admin</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="gate" class="gate">
+  <form id="gateForm" class="gate-box">
+    <h1>Kings of Siege Admin</h1>
+    <input id="gatePass" type="password" placeholder="Passcode" autocomplete="current-password" required>
+    <button type="submit">Unlock</button>
+    <p id="gateMsg" class="muted"></p>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="side">
+    <div class="brand">Kings of Siege<span>Live Ops</span></div>
+    <nav id="nav">
+      <button data-page="missions" class="active">Missions</button>
+      <button data-page="store">Store</button>
+      <button data-page="cards">Cards</button>
+      <button data-page="daily">Daily rewards</button>
+      <button data-page="offers">Offers</button>
+      <button data-page="ads">Ads</button>
+      <button data-page="publish">Publish</button>
+    </nav>
+    <button id="lockBtn" class="ghost">Lock</button>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <h2 id="pageTitle">Missions</h2>
+      <div class="top-actions">
+        <span id="dirty" class="pill hidden">Unsaved changes</span>
+        <button id="importBtn" class="ghost">Import JSON</button>
+        <input id="importFile" type="file" accept="application/json" hidden>
+      </div>
+    </header>
+    <section id="page" class="page"></section>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

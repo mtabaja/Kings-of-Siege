@@ -177,7 +177,10 @@ public class CollectionCardUI : MonoBehaviour, IPointerDownHandler, IPointerUpHa
         {
             lockedOverlayRect.gameObject.SetActive(!found);
             if (!found && lockedArenaText != null)
-                lockedArenaText.text = $"Unlocks at\n<color=#FF4D8B>Arena {cardDef.arenaUnlockLevel}</color>";
+            {
+                Siege.Cards.CardUnlocks.CollectionLabel(cardDef.cardId, out string l1, out string l2);
+                lockedArenaText.text = $"{l1}\n<color=#FF4D8B>{l2}</color>";
+            }
         }
 
         // ─ Rarity badge color (cost circle) ─

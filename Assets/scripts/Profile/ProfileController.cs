@@ -1027,7 +1027,7 @@ namespace Siege.Profile
             float tileW = (cw - pad * 2f - gap * (COLUMNS - 1)) / COLUMNS;
             float tileH = tileW * 1.30f + tileW * 0.24f;        // plate + name
             float labelH = 40f * u;
-            float armyRows = 1, powerRows = 2;
+            float armyRows = 1, powerRows = Mathf.Ceil((float)CardInventoryManager.MAX_POWERUP_SLOTS / COLUMNS);
             float panelH = pad + labelH + armyRows * (tileH + gap) + labelH + powerRows * (tileH + gap) - gap + 30f * u;
 
             var panel = NewRect("DeckPanel", content);

@@ -161,6 +161,8 @@ public class MainMenuController : MonoBehaviour
 
     private void Start()
     {
+        UpdateNavGlow(currentSelectedTab, false);
+
         if (playEntranceOnStart)
         {
             PlayEntranceAnimation();
@@ -554,6 +556,15 @@ public class MainMenuController : MonoBehaviour
 
                 btn.onClick.RemoveAllListeners();
                 btn.onClick.AddListener(() => OnBottomTabClicked(tabIdx, tab));
+
+                // Some tabs have an icon with its own Button, which swallows the tap before it
+                // reaches this tab's Button. Forward those taps so every listener still fires.
+                Button tabBtn = btn;
+                foreach (Button inner in tab.GetComponentsInChildren<Button>(true))
+                {
+                    if (inner == tabBtn) continue;
+                    inner.onClick.AddListener(() => tabBtn.onClick.Invoke());
+                }
             }
         }
     }
@@ -951,6 +962,7 @@ public class MainMenuController : MonoBehaviour
 
         if (entranceSequence != null && entranceSequence.IsActive()) entranceSequence.Kill();
         if (exitSequence != null && exitSequence.IsActive()) exitSequence.Kill();
+        if (navGlowPulseTween != null && navGlowPulseTween.IsActive()) navGlowPulseTween.Kill();
 
         if (topPanelRect != null) topPanelRect.DOKill();
         if (leagueRect != null) leagueRect.DOKill();
@@ -1106,6 +1118,7 @@ public class MainMenuController : MonoBehaviour
     {
         PlaySound(buttonClickSound);
         currentSelectedTab = tabIndex;
+        UpdateNavGlow(tabIndex, true);
 
         // Cards Collection Page integration (Tab 1 is the cards collection icon)
         if (tabIndex == 1)
@@ -1201,6 +1214,240 @@ public class MainMenuController : MonoBehaviour
         {
             KoSAudio.PlayClipAtPoint(clip, Camera.main != null ? Camera.main.transform.position : Vector3.zero);
         }
+    }
+
+    #endregion
+
+    #region Bottom Nav Active Glow
+
+    private const string NavGlowName = "NavGlow";
+    private static Sprite navGlowSprite;
+    private RectTransform navGlowRect;
+    private Image navGlowImage;
+    private Tween navGlowPulseTween;
+
+    /// <summary>
+    /// Procedurally builds a soft round glow sprite (cached, so no asset is required).
+    /// </summary>
+    private static Sprite GetNavGlowSprite()
+    {
+        if (navGlowSprite != null) return navGlowSprite;
+
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        var pixels = new Color32[size * size];
+        Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), center) / (size * 0.5f);
+                float a = Mathf.Clamp01(1f - d);
+                a = a * a * (3f - 2f * a); // smoothstep falloff
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        navGlowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return navGlowSprite;
+    }
+
+    /// <summary>
+    /// The navbar's direct children are thin divider objects. The real tab cell is the
+    /// wide child inside each divider, so resolve to that when present.
+    /// </summary>
+    private static RectTransform ResolveNavCell(RectTransform border)
+    {
+        if (border == null) return null;
+
+        // Prefer the cell that holds the icon button (skipping the divider's own button).
+        foreach (var b in border.GetComponentsInChildren<Button>(true))
+        {
+            if (b.transform == border) continue;
+            var parentRect = b.transform.parent as RectTransform;
+            if (parentRect != null) return parentRect;
+        }
+
+        for (int i = 0; i < border.childCount; i++)
+        {
+            var c = border.GetChild(i) as RectTransform;
+            if (c == null || c.name.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            if (c.rect.width >= 50f || c.sizeDelta.x >= 50f) return c;
+        }
+        return border;
+    }
+
+    /// <summary>
+    /// Puts the navbar glow back on the Home tab (used when a page like Rankings is closed
+    /// without tapping a nav tab, e.g. via its back button).
+    /// </summary>
+    public void ShowHomeNavGlow()
+    {
+        if (downPanelTabs == null) return;
+        const int homeTabIndex = 2;
+        const int rankingsTabIndex = 3;
+        // Only react when Rankings was the active tab: a nav tap on another tab has already
+        // moved the glow, and we must not override it.
+        if (currentSelectedTab != rankingsTabIndex) return;
+        currentSelectedTab = homeTabIndex;
+        UpdateNavGlow(homeTabIndex, true);
+    }
+
+    private RectTransform navGlowRef;      // designer-made "glow" object in the scene (reference look)
+    private Vector2 navGlowRefOffset;      // its position relative to its tab cell
+
+    /// <summary>
+    /// Looks for the scene's own "glow" object under a navbar tab and uses it as the reference look.
+    /// </summary>
+    private void FindNavGlowReference()
+    {
+        navGlowRef = null;
+        if (downPanelTabs == null) return;
+        foreach (var border in downPanelTabs)
+        {
+            if (border == null) continue;
+            Transform g = border.Find("glow");
+            if (g == null) continue;
+            var rt = g as RectTransform;
+            var img = g.GetComponent<Image>();
+            if (rt == null || img == null || img.sprite == null) continue;
+
+            RectTransform cell = ResolveNavCell(border);
+            navGlowRef = rt;
+            navGlowRefOffset = rt.anchoredPosition - (cell != null && cell != border ? cell.anchoredPosition : Vector2.zero);
+            return;
+        }
+    }
+
+    private void EnsureNavGlow()
+    {
+        if (navGlowRect != null) return;
+
+        // Remove any glow left over from a previous play session / edit preview.
+        if (downPanelTabs != null)
+        {
+            foreach (var t in downPanelTabs)
+            {
+                if (t == null) continue;
+                Transform stale = t.Find(NavGlowName);
+                if (stale == null) continue;
+                if (Application.isPlaying) Destroy(stale.gameObject);
+                else DestroyImmediate(stale.gameObject);
+            }
+        }
+
+        FindNavGlowReference();
+
+        var go = new GameObject(NavGlowName, typeof(RectTransform), typeof(Image));
+        navGlowRect = go.GetComponent<RectTransform>();
+        navGlowImage = go.GetComponent<Image>();
+        navGlowImage.raycastTarget = false;
+        if (navGlowRef != null)
+        {
+            var refImg = navGlowRef.GetComponent<Image>();
+            navGlowImage.sprite = refImg.sprite;
+            navGlowImage.material = refImg.material;
+            navGlowImage.color = refImg.color;
+        }
+        else
+        {
+            navGlowImage.sprite = GetNavGlowSprite();
+            navGlowImage.color = new Color(0.25f, 0.6f, 1f, 0.9f); // blue spotlight glow
+        }
+    }
+
+    /// <summary>
+    /// Moves the glow highlight behind the given bottom-nav tab and makes it pulse.
+    /// </summary>
+    private void UpdateNavGlow(int tabIndex, bool animate)
+    {
+        if (downPanelTabs == null || tabIndex < 0 || tabIndex >= downPanelTabs.Length) return;
+        RectTransform border = downPanelTabs[tabIndex];
+        RectTransform tab = ResolveNavCell(border);
+        if (tab == null) return;
+
+        EnsureNavGlow();
+        if (navGlowRect == null) return;
+
+        navGlowImage.DOKill();
+        navGlowRect.DOKill();
+        if (navGlowPulseTween != null && navGlowPulseTween.IsActive()) navGlowPulseTween.Kill();
+
+        if (navGlowRef != null)
+        {
+            // Match the designer-made reference glow: same size/anchors, placed behind the tab cell.
+            navGlowRect.SetParent(border, false);
+            navGlowRect.SetAsFirstSibling();
+            navGlowRect.anchorMin = navGlowRef.anchorMin;
+            navGlowRect.anchorMax = navGlowRef.anchorMax;
+            navGlowRect.pivot = navGlowRef.pivot;
+            navGlowRect.sizeDelta = navGlowRef.sizeDelta * 1.2f;
+            navGlowRect.anchoredPosition = (tab != border ? tab.anchoredPosition : Vector2.zero) + navGlowRefOffset;
+            navGlowRect.localRotation = Quaternion.identity;
+            navGlowRect.localScale = Vector3.one;
+            navGlowRect.gameObject.SetActive(true);
+
+            if (animate)
+            {
+                navGlowRect.localScale = Vector3.one * 0.5f;
+                navGlowRect.DOScale(Vector3.one, 0.25f).SetEase(Ease.OutBack).SetUpdate(true);
+            }
+
+            Color baseCol = navGlowRef.GetComponent<Image>().color;
+            navGlowImage.color = baseCol;
+            navGlowPulseTween = navGlowImage.DOFade(baseCol.a * 0.6f, 0.9f)
+                .SetEase(Ease.InOutSine)
+                .SetLoops(-1, LoopType.Yoyo)
+                .SetUpdate(true);
+            return;
+        }
+
+        navGlowRect.SetParent(tab, false);
+        navGlowRect.SetAsFirstSibling(); // draw behind the tab icon
+
+        // Center the glow on the tab's icon (first child Image other than the glow itself),
+        // so it reads as a halo behind the icon rather than a box around the whole tab.
+        RectTransform iconRect = null;
+        for (int i = 0; i < tab.childCount; i++)
+        {
+            RectTransform child = tab.GetChild(i) as RectTransform;
+            if (child == null || child == navGlowRect) continue;
+            if (child.GetComponent<Image>() != null) { iconRect = child; break; }
+        }
+
+        navGlowRect.anchorMin = new Vector2(0.5f, 0.5f);
+        navGlowRect.anchorMax = new Vector2(0.5f, 0.5f);
+        navGlowRect.pivot = new Vector2(0.5f, 0.5f);
+        if (iconRect != null)
+        {
+            navGlowRect.anchoredPosition = iconRect.anchoredPosition;
+            navGlowRect.sizeDelta = iconRect.rect.size * 0.8f;
+        }
+        else
+        {
+            navGlowRect.anchoredPosition = Vector2.zero;
+            navGlowRect.sizeDelta = tab.rect.size * 1.2f;
+        }
+        navGlowRect.localRotation = Quaternion.identity;
+        navGlowRect.localScale = Vector3.one;
+        navGlowRect.gameObject.SetActive(true);
+
+        if (animate)
+        {
+            navGlowRect.localScale = Vector3.one * 0.5f;
+            navGlowRect.DOScale(Vector3.one, 0.25f).SetEase(Ease.OutBack).SetUpdate(true);
+        }
+
+        navGlowImage.color = new Color(0.25f, 0.6f, 1f, 0.9f);
+        navGlowPulseTween = navGlowImage.DOFade(0.45f, 0.9f)
+            .SetEase(Ease.InOutSine)
+            .SetLoops(-1, LoopType.Yoyo)
+            .SetUpdate(true);
     }
 
     #endregion
