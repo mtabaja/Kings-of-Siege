@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using Siege.Cards;
 
 /// <summary>
 /// Central manager for battlefield power-ups.
@@ -472,6 +473,34 @@ public class PowerupManager : MonoBehaviour
         }
     }
 
+    // Maps each powerup to its card id in CardLibrary (card data = single source of cost).
+    private static readonly Dictionary<PowerupType, string> PowerupCardIds = new Dictionary<PowerupType, string>
+    {
+        { PowerupType.ArrowShower, "arrow_shower" },
+        { PowerupType.FireArrows, "fire_arrows" },
+        { PowerupType.BigFireball, "big_fireball" },
+        { PowerupType.ArcherTower, "archer_tower" },
+        { PowerupType.ReinforcementCart, "reinforcement_cart" },
+        { PowerupType.WoodRolling, "wood_rolling" },
+        { PowerupType.SteelTrap, "steel_trap" },
+        { PowerupType.StoneShower, "stone_shower" },
+        { PowerupType.Fence, "fence" },
+        { PowerupType.ShieldDome, "shield_dome" }
+    };
+
+    /// <summary>Elixir cost charged for a powerup: the card library value, or the local config as fallback.</summary>
+    public float GetCastCost(PowerupType type)
+    {
+        var lib = CardInventoryManager.Instance != null ? CardInventoryManager.Instance.Library : null;
+        if (lib != null && PowerupCardIds.TryGetValue(type, out string cardId))
+        {
+            var card = lib.GetCard(cardId);
+            if (card != null) return card.elixirCost;
+        }
+        PowerupData config = GetConfig(type);
+        return config != null ? config.energyCost : 0f;
+    }
+
     public PowerupData GetConfig(PowerupType type)
     {
         for (int i = 0; i < powerups.Count; i++)
@@ -683,9 +712,8 @@ public class PowerupManager : MonoBehaviour
             return false;
         }
 
-        // The energy bar is the single source of truth for what powerups cost.
-        PowerupData config = GetConfig(currentAimingType);
-        float cost = config != null ? config.energyCost : 0f;
+        // Card data (CardLibrary) is the single source of truth for what powerups cost.
+        float cost = GetCastCost(currentAimingType);
         SegmentedEnergySliderController energy = SegmentedEnergySliderController.Instance;
 
         if (energy != null && !energy.CanAfford(cost))
@@ -769,6 +797,9 @@ public class PowerupManager : MonoBehaviour
 
     public bool ExecutePowerup(PowerupType type, Vector3 worldPosition, int castingTeam = 0)
     {
+        // No new powerups, carts or timed spawns once the match is decided (cinematic included).
+        if (GameManager.MatchDecided) return false;
+
         // Enforce territory drop boundary check
         if (BattleSceneSetup.Instance != null && !BattleSceneSetup.Instance.IsInTeamTerritory(worldPosition, castingTeam))
         {

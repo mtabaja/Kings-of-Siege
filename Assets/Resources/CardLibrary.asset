@@ -257,7 +257,7 @@ MonoBehaviour:
     displayName: Fire Arrows
     cardType: 1
     rarity: 3
-    elixirCost: 2
+    elixirCost: 3
     cardSprite: {fileID: 21300000, guid: 484ae2f78f1829d45bbe6bcf218d8e2a, type: 3}
     rarityColor: {r: 0, g: 0, b: 0, a: 0}
     arenaUnlockLevel: 3
@@ -277,7 +277,7 @@ MonoBehaviour:
     displayName: Archer Tower
     cardType: 1
     rarity: 3
-    elixirCost: 5
+    elixirCost: 4
     cardSprite: {fileID: 21300000, guid: 96a75fb4646f0db4b974741566479ae5, type: 3}
     rarityColor: {r: 0, g: 0, b: 0, a: 0}
     arenaUnlockLevel: 3
@@ -287,7 +287,7 @@ MonoBehaviour:
     displayName: Reinforcement Cart
     cardType: 1
     rarity: 3
-    elixirCost: 3
+    elixirCost: 4
     cardSprite: {fileID: 21300000, guid: 0a3926bcd2f4350488a7e3548478d3bb, type: 3}
     rarityColor: {r: 0, g: 0, b: 0, a: 0}
     arenaUnlockLevel: 3
@@ -317,7 +317,7 @@ MonoBehaviour:
     displayName: Stone Shower
     cardType: 1
     rarity: 3
-    elixirCost: 5
+    elixirCost: 4
     cardSprite: {fileID: 21300000, guid: 70f1ee0109a6c974988300d2720f31ae, type: 3}
     rarityColor: {r: 0, g: 0, b: 0, a: 0}
     arenaUnlockLevel: 3
@@ -337,7 +337,7 @@ MonoBehaviour:
     displayName: Shield Dome
     cardType: 1
     rarity: 3
-    elixirCost: 4
+    elixirCost: 3
     cardSprite: {fileID: 21300000, guid: a90bcf43536dded409a5607699129e03, type: 3}
     rarityColor: {r: 0, g: 0, b: 0, a: 0}
     arenaUnlockLevel: 3
