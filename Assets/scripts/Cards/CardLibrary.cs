@@ -17,6 +17,10 @@ namespace Siege.Cards
         [SerializeField] private bool useSquadDeployment = false;
         public bool UseSquadDeployment => useSquadDeployment;
 
+        [Tooltip("vs-AI matches with squads on: scale each unit's HP and damage by its card level (+10% per level), for the player and the AI alike.")]
+        [SerializeField] private bool applyCardLevelsVsAI = true;
+        public bool ApplyCardLevelsVsAI => applyCardLevelsVsAI;
+
         [Header("All Cards")]
         [SerializeField] private List<CardDefinition> cards = new List<CardDefinition>();
 

@@ -26,6 +26,10 @@ public class SmartAIPlayer : MonoBehaviour
     private static SmartAIPlayer instance;
     public static SmartAIPlayer Instance => instance;
 
+    [Header("Fair Play Difficulty")]
+    [Tooltip("ON = the AI uses only your cards at your card levels, with no hidden boosts; Easy/Medium/Hard only changes how well it plays. OFF = old level-scaling AI.")]
+    [SerializeField] private bool useFairDifficulty = true;
+
     [Header("AI Control Toggle")]
     [Tooltip("Enable or disable autonomous opponent AI at any time.")]
     [SerializeField] private bool aiActive = true;
@@ -119,6 +123,12 @@ public class SmartAIPlayer : MonoBehaviour
     private float nextDeployTime;
     private float nextLevelRefreshTime;
     private int playerLevel = 1;
+    private AIDifficultyLevel difficulty = AIDifficultyLevel.Medium;
+    private AIDifficultyPreset preset = new AIDifficultyPreset();
+    private readonly Dictionary<string, int> aiCardLevels = new Dictionary<string, int>();
+    private bool resultRecorded;
+    public AIDifficultyLevel Difficulty => difficulty;
+    public string DifficultyReason => AIDifficultyDirector.LastReason;
     private float levelT;     // 0 at level 1 .. 1 at max level
     private bool poolBuilt;
     private readonly Dictionary<PowerupType, float> aiPowerupCooldowns = new Dictionary<PowerupType, float>();
@@ -134,7 +144,7 @@ public class SmartAIPlayer : MonoBehaviour
     /// <summary>Base fill rate and level multiplier, read by BattlePacingDirector so the player regenerates at the same pace.</summary>
     public float BaseEnergyFillRate => energyFillRate;
     public float StartingEnergy => currentEnergy;
-    public float LevelEnergyMultiplier => useLevelScaling ? Mathf.Lerp(1f, maxLevelEnergyFillMultiplier, levelT) : 1f;
+    public float LevelEnergyMultiplier => (!useFairDifficulty && useLevelScaling) ? Mathf.Lerp(1f, maxLevelEnergyFillMultiplier, levelT) : 1f;
     /// <summary>Set by BattlePacingDirector for double elixir (2x) phases.</summary>
     public float ExternalEnergyMultiplier { get; set; } = 1f;
     public int PlayerLevel => playerLevel;
@@ -156,6 +166,13 @@ public class SmartAIPlayer : MonoBehaviour
             aiActive = false;
             enabled = false;
             return;
+        }
+
+        if (useFairDifficulty)
+        {
+            difficulty = AIDifficultyDirector.ChooseForNextMatch(PlayerProfileData.Trophies);
+            preset = AIDifficultyDirector.GetPreset(difficulty);
+            if (GameManager.Instance != null) GameManager.Instance.OnMatchFinished += OnMatchFinished;
         }
 
         FindSceneDependencies();
@@ -268,7 +285,9 @@ public class SmartAIPlayer : MonoBehaviour
                 }
             }
             // With squads on, the AI only deploys units that exist as player cards (no extra AI-only units).
-            if (squadsOn && card == null) continue;
+            if ((squadsOn || useFairDifficulty) && card == null) continue;
+            // Fair play: only cards the player owns.
+            if (useFairDifficulty && !BattleDeckLoader.PlayerOwnsCard(card.cardId)) continue;
 
             unitPool.Add(new UnitProfile
             {
@@ -289,6 +308,12 @@ public class SmartAIPlayer : MonoBehaviour
 
     private void RefreshLevelScaling(bool force)
     {
+        if (useFairDifficulty)
+        {
+            playerLevel = 1; levelT = 0f;
+            if (enemySpawner != null) enemySpawner.SetPowerMultiplier(1f); // no hidden stat boost
+            return;
+        }
         if (!useLevelScaling) { playerLevel = 1; levelT = 0f; return; }
         if (!force && Time.time < nextLevelRefreshTime) return;
         nextLevelRefreshTime = Time.time + 5f;
@@ -304,9 +329,12 @@ public class SmartAIPlayer : MonoBehaviour
         }
     }
 
-    private float EffectiveDecisionInterval => useLevelScaling ? Mathf.Lerp(decisionInterval, maxLevelDecisionInterval, levelT) : decisionInterval;
-    private float EffectiveDeployCooldown => useLevelScaling ? Mathf.Lerp(deployCooldown, maxLevelDeployCooldown, levelT) : deployCooldown;
-    private int DeployCostCap => useLevelScaling ? Mathf.RoundToInt(Mathf.Lerp(minDeployCostCap, maxDeployCostCap, levelT)) : maxDeployCostCap;
+    private float EffectiveDecisionInterval => useFairDifficulty ? preset.decisionInterval : useLevelScaling ? Mathf.Lerp(decisionInterval, maxLevelDecisionInterval, levelT) : decisionInterval;
+    private float EffectiveDeployCooldown => useFairDifficulty ? preset.deployCooldown : useLevelScaling ? Mathf.Lerp(deployCooldown, maxLevelDeployCooldown, levelT) : deployCooldown;
+    private float EffectivePowerupCooldown => useFairDifficulty ? preset.powerupCooldown : powerupCastCooldown;
+    private int EffectiveMinUnitsForAoe => useFairDifficulty ? Mathf.Max(1, preset.minUnitsForAreaSpell) : minUnitsForAoe;
+    private bool IsDoubleElixir => ExternalEnergyMultiplier > 1.01f;
+    private int DeployCostCap => useFairDifficulty ? 8 : useLevelScaling ? Mathf.RoundToInt(Mathf.Lerp(minDeployCostCap, maxDeployCostCap, levelT)) : maxDeployCostCap;
 
     // ───────────────────────── Decision loop ─────────────────────────
 
@@ -336,22 +364,25 @@ public class SmartAIPlayer : MonoBehaviour
         CategorizeLivingUnits(myUnits, playerUnits);
         bool isCastleUnderThreat = CheckIfCastleUnderThreat(playerUnits);
 
+        // Easier AIs miss some powerup chances.
+        bool castThisTick = !useFairDifficulty || Random.value >= preset.powerupSkipChance;
+
         // 2. Defensive spells when player troops reach the enemy castle
-        if (isCastleUnderThreat && allowPowerupCasts && Time.time >= nextAllowedPowerupTime)
+        if (castThisTick && isCastleUnderThreat && allowPowerupCasts && Time.time >= nextAllowedPowerupTime)
         {
             if (TryCastDefensivePowerup())
             {
-                nextAllowedPowerupTime = Time.time + powerupCastCooldown;
+                nextAllowedPowerupTime = Time.time + EffectivePowerupCooldown;
                 return;
             }
         }
 
         // 3. Offensive spells on player clusters
-        if (allowPowerupCasts && Time.time >= nextAllowedPowerupTime && currentEnergy >= 2f)
+        if (castThisTick && allowPowerupCasts && Time.time >= nextAllowedPowerupTime && currentEnergy >= 2f)
         {
             if (TryCastTacticalPowerup(playerUnits))
             {
-                nextAllowedPowerupTime = Time.time + powerupCastCooldown;
+                nextAllowedPowerupTime = Time.time + EffectivePowerupCooldown;
                 return;
             }
         }
@@ -364,6 +395,13 @@ public class SmartAIPlayer : MonoBehaviour
     {
         if (enemySpawner == null || unitPool.Count == 0) return;
         if (Time.time < nextDeployTime) return;
+
+        // Better AIs save elixir for a real push instead of trickling units in (less during double elixir).
+        if (useFairDifficulty && !castleThreatened)
+        {
+            float need = Mathf.Min(maxEnergy, preset.pushElixir * (IsDoubleElixir ? preset.doubleElixirPushFactor : 1f));
+            if (currentEnergy < need) return;
+        }
 
         // Respect the spawner's own living-unit cap
         int maxLiving = enemySpawner.MaxLivingEnemies;
@@ -396,10 +434,12 @@ public class SmartAIPlayer : MonoBehaviour
 
             // Counter-picks
             float score = 1f;
-            if (p.isMounted) score += archerShare * 2.5f + siegeShare * 1.5f;      // cavalry hunts archers and siege
-            if (p.isArcher) score += meleeShare * 1.8f + mountedShare * 0.8f;      // archers shred melee pushes
-            if (p.isMachine) score += (castleThreatened ? -2f : 0.6f) + siegeShare * -0.5f; // siege only for pushes
-            if (!p.isMachine && !p.isArcher && !p.isMounted) score += mountedShare * 1.0f;   // spearmen/infantry hold against cavalry
+            float cw = useFairDifficulty ? preset.counterWeight : 1f;
+            if (p.isMounted) score += (archerShare * 2.5f + siegeShare * 1.5f) * cw;      // cavalry hunts archers and siege
+            if (p.isArcher) score += (meleeShare * 1.8f + mountedShare * 0.8f) * cw;      // archers shred melee pushes
+            if (p.isMachine) score += (castleThreatened ? -2f : 0.6f) + siegeShare * -0.5f * cw; // siege only for pushes
+            if (!p.isMachine && !p.isArcher && !p.isMounted) score += mountedShare * 1.0f * cw;   // spearmen/infantry hold against cavalry
+            if (p.card != null && p.card.cardId == "spearman") score += mountedShare * 1.5f * cw; // spears are the cavalry counter
 
             // Value per elixir
             score += Mathf.Clamp01(p.power / (p.cost * 120f)) * 1.2f;
@@ -418,7 +458,21 @@ public class SmartAIPlayer : MonoBehaviour
 
         if (best == null) return;
 
+        // Easier AIs sometimes play a random affordable card instead of the best one.
+        if (useFairDifficulty && Random.value < preset.mistakeChance)
+        {
+            var affordable = new List<UnitProfile>();
+            for (int i = 0; i < unitPool.Count; i++)
+                if (unitPool[i].cost <= costCap && unitPool[i].cost <= currentEnergy) affordable.Add(unitPool[i]);
+            if (affordable.Count > 0) best = affordable[Random.Range(0, affordable.Count)];
+        }
+
         Transform lane = PickLane(enemyTroops, castleThreatened);
+        if (useFairDifficulty && Random.value < preset.randomLaneChance)
+        {
+            Transform[] lanes = enemySpawner.GetSpawnPoints();
+            if (lanes != null && lanes.Length > 0) lane = lanes[Random.Range(0, lanes.Length)];
+        }
         if (lane == null) return;
 
         GameObject spawned = enemySpawner.SpawnPrefabAt(best.prefab, lane);
@@ -427,6 +481,42 @@ public class SmartAIPlayer : MonoBehaviour
 
         currentEnergy = Mathf.Max(0f, currentEnergy - best.cost);
         nextDeployTime = Time.time + EffectiveDeployCooldown;
+    }
+
+    /// <summary>
+    /// Stat multiplier for an AI card: the player's level for that card plus the difficulty's small
+    /// random offset, fixed for the whole match. 1 when card levels are off.
+    /// </summary>
+    private float AICardLevelMultiplier(CardDefinition card)
+    {
+        var lib = BattleDeckLoader.GetBattleLibrary();
+        if (!useFairDifficulty || lib == null || !lib.ApplyCardLevelsVsAI) return 1f;
+        if (!aiCardLevels.TryGetValue(card.cardId, out int level))
+        {
+            int offset = Random.Range(preset.cardLevelOffsetMin, preset.cardLevelOffsetMax + 1);
+            level = Mathf.Clamp(BattleDeckLoader.PlayerCardLevel(card.cardId) + offset, 1, CardDefinition.MAX_CARD_LEVEL);
+            aiCardLevels[card.cardId] = level;
+        }
+        return card.GetStatMultiplier(level);
+    }
+
+    private bool IsPowerupAllowed(PowerupType type)
+    {
+        if (!useFairDifficulty) return true;
+        return BattleDeckLoader.PlayerOwnsCard(PowerupManager.CardIdFor(type));
+    }
+
+    private void OnMatchFinished(GameManager.MatchResult result, int stars)
+    {
+        if (resultRecorded) return;
+        resultRecorded = true;
+        AIDifficultyDirector.RecordResult(result == GameManager.MatchResult.Victory, result == GameManager.MatchResult.Draw);
+    }
+
+    private void OnDestroy()
+    {
+        if (GameManager.Instance != null) GameManager.Instance.OnMatchFinished -= OnMatchFinished;
+        if (instance == this) instance = null;
     }
 
     /// <summary>Squad deployment for the AI: same spawn count, formation and Level 1 stats as the player. Paid once.</summary>
@@ -453,7 +543,11 @@ public class SmartAIPlayer : MonoBehaviour
             if (agent != null && agent.isOnNavMesh) agent.Warp(p); else units[i].transform.position = p;
 
             PeasantUnitController pu = units[i].GetComponentInChildren<PeasantUnitController>();
-            if (pu != null) pu.ApplyCardStats(card.baseHP, card.damagePerHit, card.attackInterval);
+            if (pu != null)
+            {
+                float mult = AICardLevelMultiplier(card);
+                pu.ApplyCardStats(card.baseHP * mult, card.damagePerHit * mult, card.attackInterval);
+            }
         }
     }
 
@@ -560,10 +654,9 @@ public class SmartAIPlayer : MonoBehaviour
         for (int i = 0; i < defenseChoices.Count; i++)
         {
             PowerupType type = defenseChoices[i];
-            if (IsOnCooldown(type)) continue;
+            if (IsOnCooldown(type) || !IsPowerupAllowed(type)) continue;
 
-            PowerupData config = PowerupManager.Instance.GetConfig(type);
-            float cost = config != null ? config.energyCost : 2f;
+            float cost = PowerupManager.Instance.GetCastCost(type);
             if (cost > currentEnergy) continue;
 
             CastPowerupAt(type, defPos, cost);
@@ -582,8 +675,8 @@ public class SmartAIPlayer : MonoBehaviour
             return false;
         }
 
-        float aggr = useLevelScaling ? Mathf.Lerp(aggressiveness, Mathf.Min(1f, aggressiveness + 0.3f), levelT) : aggressiveness;
-        if (clusterCount < minUnitsForAoe && Random.value > aggr)
+        float aggr = (!useFairDifficulty && useLevelScaling) ? Mathf.Lerp(aggressiveness, Mathf.Min(1f, aggressiveness + 0.3f), levelT) : aggressiveness;
+        if (clusterCount < EffectiveMinUnitsForAoe && Random.value > aggr)
         {
             return false;
         }
@@ -603,10 +696,9 @@ public class SmartAIPlayer : MonoBehaviour
         for (int i = 0; i < attackChoices.Count; i++)
         {
             PowerupType type = attackChoices[i];
-            if (IsOnCooldown(type)) continue;
+            if (IsOnCooldown(type) || !IsPowerupAllowed(type)) continue;
 
-            PowerupData config = PowerupManager.Instance.GetConfig(type);
-            float cost = config != null ? config.energyCost : 3f;
+            float cost = PowerupManager.Instance.GetCastCost(type);
             if (cost > currentEnergy) continue;
 
             // Wood rolling rolls from enemy territory to the player side

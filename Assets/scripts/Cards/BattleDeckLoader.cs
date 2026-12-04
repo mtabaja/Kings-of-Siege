@@ -81,6 +81,24 @@ public class BattleDeckLoader : MonoBehaviour
         return prefab;
     }
 
+    /// <summary>The player's level for a card (1-10), or 1 when unknown.</summary>
+    public static int PlayerCardLevel(string cardId)
+    {
+        var inv = CardInventoryManager.Instance;
+        var e = inv != null && !string.IsNullOrEmpty(cardId) ? inv.GetEntry(cardId) : null;
+        return e != null ? Mathf.Clamp(e.level, 1, CardDefinition.MAX_CARD_LEVEL) : 1;
+    }
+
+    /// <summary>True when the player owns and has unlocked the card. Unknown inventory counts as owned.</summary>
+    public static bool PlayerOwnsCard(string cardId)
+    {
+        var inv = CardInventoryManager.Instance;
+        if (inv == null || inv.OwnedCardCount == 0) return true;
+        if (string.IsNullOrEmpty(cardId) || !inv.HasCard(cardId)) return false;
+        var e = inv.GetEntry(cardId);
+        return e == null || e.isUnlocked;
+    }
+
     /// <summary>Card id in the local player's unit deck slot, or null.</summary>
     public static string CardIdForSlot(int slot)
     {
@@ -229,6 +247,14 @@ public class BattleDeckLoader : MonoBehaviour
                 if (def == null) { counts[i] = 1; continue; }
                 counts[i] = Mathf.Max(1, def.spawnCount);
                 hp[i] = def.baseHP; dmg[i] = def.damagePerHit; iv[i] = def.attackInterval;
+
+                // vs AI: the player's card level scales HP and damage, exactly like the AI's cards.
+                bool online = NetworkBattleBridge.Instance != null && NetworkBattleBridge.Instance.IsMultiplayer;
+                if (!online && library != null && library.ApplyCardLevelsVsAI)
+                {
+                    float mult = def.GetStatMultiplier(PlayerCardLevel(def.cardId));
+                    hp[i] *= mult; dmg[i] *= mult;
+                }
                 line[i] = def.cardId == "spearman";
             }
             bool squadsOn = library != null && library.UseSquadDeployment;

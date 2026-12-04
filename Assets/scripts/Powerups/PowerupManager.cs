@@ -488,6 +488,9 @@ public class PowerupManager : MonoBehaviour
         { PowerupType.ShieldDome, "shield_dome" }
     };
 
+    /// <summary>Card id of a powerup in CardLibrary, or null.</summary>
+    public static string CardIdFor(PowerupType type) => PowerupCardIds.TryGetValue(type, out string id) ? id : null;
+
     /// <summary>Elixir cost charged for a powerup: the card library value, or the local config as fallback.</summary>
     public float GetCastCost(PowerupType type)
     {
