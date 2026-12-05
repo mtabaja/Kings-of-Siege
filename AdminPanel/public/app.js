@@ -94,6 +94,12 @@
   }
   function normalize(c) {
     c.flags = c.flags || {}; c.missions = c.missions || []; c.offers = c.offers || []; c.dailyRewards = c.dailyRewards || [];
+    // One main card per offer. Older offers could list several: the first stays main, the rest become backups.
+    c.offers.forEach(function (o) {
+      if (!o) return;
+      o.cards = o.cards || []; o.backupCards = o.backupCards || [];
+      if (o.cards.length > 1) { o.backupCards = o.cards.slice(1).concat(o.backupCards); o.cards = o.cards.slice(0, 1); }
+    });
     c.store = c.store || {}; ["dailyOffers", "cardOffers", "coinPacks", "gemPacks"].forEach(function (k) { c.store[k] = c.store[k] || []; });
     if (!(c.store.refreshHours > 0)) c.store.refreshHours = 24;
     c.cards = c.cards || {}; c.cards.startingUnits = c.cards.startingUnits || []; c.cards.startingPowerups = c.cards.startingPowerups || [];
@@ -251,6 +257,24 @@
     var count = max ? '<span class="muted">' + list.length + " of " + max + '</span>' : "";
     return '<div class="card-rows">' + (rows || '<div class="muted">No cards yet.</div>') +
       '<div class="card-rows-foot">' + add + count + '</div></div>';
+  }
+
+  // The main card: exactly one card (or none) with its copies.
+  function mainCardRow(listPath) {
+    var list = getPath(state.draft, listPath) || [];
+    var opts = cardOptions("", false);
+    if (!list.length) {
+      return '<div class="card-rows">' + (can("editor")
+        ? '<button type="button" class="small" data-add="' + listPath + '" data-tpl="' + esc(JSON.stringify({ cardId: opts.ids[0] || "", copies: 1 })) + '">+ Set main card</button>'
+        : '<div class="muted">No main card. The offer shows without a card.</div>') + '</div>';
+    }
+    var base = listPath + ".0.";
+    var remove = can("editor") ? '<div class="card-row-btns"><button type="button" class="danger small" data-del data-list="' + listPath + '" data-i="0">Remove</button></div>' : "";
+    return '<div class="card-rows"><div class="card-row card-row-main">' +
+      '<span class="card-row-no">Main</span>' +
+      '<div class="card-row-pick">' + sel(base + "cardId", opts.ids, opts.labels) + '</div>' +
+      '<div class="card-row-amt"><span class="muted">Copies</span>' + inp(base + "copies", "number") + '</div>' +
+      remove + '</div></div>';
   }
 
   function field(label, html, cls) { return '<label class="' + (cls || "") + '"><span>' + esc(label) + '</span>' + html + '</label>'; }
@@ -626,9 +650,14 @@
           ]},
           { title: "Contents", fields: [
             { key: "coins", label: "Coins", type: "number" }, { key: "gems", label: "Gems", type: "number" },
-            { key: "silverChests", label: "Silver chests", type: "number" }, { key: "goldChests", label: "Gold chests", type: "number" },
-            { key: "cards", label: "Cards in this offer (main card)", span: 2, render: function (it, base) {
-              return cardRows(base + "cards");
+            { key: "silverChests", label: "Silver chests", type: "number" }, { key: "goldChests", label: "Gold chests", type: "number" }
+          ]},
+          { title: "Card", fields: [
+            { key: "cards", label: "Main card: the one card this offer gives, with its copies", span: 3, render: function (it, base) {
+              return mainCardRow(base + "cards");
+            }},
+            { key: "backupCards", label: "Backups 1–7: tried in order when the main card doesn't fit (it must be unlocked by trophies and not owned yet). If none fits, the offer shows without a card.", span: 3, render: function (it, base) {
+              return cardRows(base + "backupCards", 7);
             }}
           ]},
           { title: "Pricing & Targeting", fields: [
@@ -637,11 +666,6 @@
             { key: "productId", label: "In-app product (if real money)", type: "select", options: function () { return iapOptions().ids; }, labelsFn: function () { return iapOptions().labels; } },
             { key: "target", label: "Who sees it", type: "select", options: ENUMS.target, labels: ["Everyone", "New players", "Low on coins"] },
             { key: "newPlayerDays", label: "New = first N days", type: "number" }, { key: "lowCoinsBelow", label: "Low = coins below", type: "number" }
-          ]},
-          { title: "Backup cards (max 7)", fields: [
-            { key: "backupCards", label: "Tried in order when the card above doesn't fit (unlocked by trophies and not owned yet). If none fits, the offer shows without a card.", span: 2, render: function (it, base) {
-              return cardRows(base + "backupCards", 7);
-            } }
           ]},
           { title: "Schedule", fields: SCHED_FIELDS }
         ]

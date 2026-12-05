@@ -154,16 +154,21 @@
       });
       if (!(o.coins || o.gems || o.silverChests || o.goldChests || (o.cards || []).length)) out.push(l + ": the bundle has nothing in it");
 
-      // Backup cards: tried in order when the main card doesn't fit (max 7).
+      // One main card, then up to 7 backups tried in order. No card may appear twice.
+      var mainCards = o.cards || [];
+      if (mainCards.length > 1) out.push(l + ": only one main card (put other cards in the backups)");
       var backupCards = o.backupCards || [];
       if (backupCards.length > 7) out.push(l + ": at most 7 backup cards (you have " + backupCards.length + ")");
-      backupCards.forEach(function (cc, bi) {
-        var bl = l + " backup card #" + (bi + 1);
-        if (!cc || !cc.cardId) { out.push(bl + " has no card"); return; }
-        card(bl, cc.cardId);
-        if (!(cc.copies >= 1)) out.push(bl + ": copies must be 1 or more");
+      var seenCards = {};
+      mainCards.concat(backupCards).forEach(function (cc, ci) {
+        var cl = ci < mainCards.length ? l + " main card" : l + " backup " + (ci - mainCards.length + 1);
+        if (!cc || !cc.cardId) { out.push(cl + " has no card"); return; }
+        card(cl, cc.cardId);
+        if (!(cc.copies >= 1)) out.push(cl + ": copies must be 1 or more");
+        if (seenCards[cc.cardId]) out.push(l + ": card '" + cc.cardId + "' is listed more than once");
+        seenCards[cc.cardId] = true;
       });
-      if (backupCards.length && !(o.cards || []).length) out.push(l + ": backup cards only work when the offer has a main card");
+      if (backupCards.length && !mainCards.length) out.push(l + ": backups only work when the offer has a main card");
     });
 
     var a = c.ads || {};
