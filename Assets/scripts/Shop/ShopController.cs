@@ -1210,7 +1210,13 @@ namespace Siege.Shop
             if (isBusy || v == null) return;
             Sfx(clickSound);
             Siege.LiveOps.KoSAds.Show(v.offer.adPlacement,
-                () => { GrantOffer(v); RefreshAllCellStates(); },
+                () =>
+                {
+                    // Watched ad = claimed for this daily cycle: the item greys out until the 24h cycle refreshes.
+                    if (v.offer.limitedDaily && purchased.Add(v.offer.offerId)) SaveDailyState();
+                    GrantOffer(v);
+                    RefreshAllCellStates();
+                },
                 msg => { v.buttonFeedback.Deny(); ShowToast(msg, new Color(0.25f, 0.3f, 0.45f, 0.95f)); RefreshCellState(v); },
                 "store_" + v.offer.offerId, v.offer.adDailyCap);
         }
@@ -1334,7 +1340,7 @@ namespace Siege.Shop
             {
                 v.buttonImage.color = SoldGrey;
                 v.priceGem.gameObject.SetActive(false);
-                v.priceText.text = "PURCHASED";
+                v.priceText.text = v.offer.adUnlock ? "CLAIMED" : "PURCHASED";
                 v.priceText.fontSize = 26f * u;
                 v.priceLayout.ignoreLayout = true;
                 Stretch(v.priceText.rectTransform);

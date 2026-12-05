@@ -132,8 +132,12 @@ namespace Siege.LiveOps
             if (itemKey != null && itemDailyCap > 0 && TodayCount("i_" + itemKey) >= itemDailyCap) return "No more ads for this today";
             double sinceLast = SecondsSince("p_" + p.id);
             if (p.cooldownMin > 0 && sinceLast < p.cooldownMin * 60) return "Next ad in " + FormatWait(p.cooldownMin * 60 - sinceLast);
-            double sinceAny = SecondsSince("any");
-            if (ads.globalCooldownSec > 0 && sinceAny < ads.globalCooldownSec) return "Next ad in " + FormatWait(ads.globalCooldownSec - sinceAny);
+            // Store items are separate ads: they skip the shared pause (and don't start it for others).
+            if (!IsStoreItem(itemKey))
+            {
+                double sinceAny = SecondsSince("any");
+                if (ads.globalCooldownSec > 0 && sinceAny < ads.globalCooldownSec) return "Next ad in " + FormatWait(ads.globalCooldownSec - sinceAny);
+            }
             if (MinutesSinceFirstLaunch() < ads.firstSessionGraceMin) return "Ads unlock after your first few minutes";
             if (Siege.Tutorial.KoSTutorial.IsRunning || !Siege.Tutorial.KoSTutorial.IsComplete) return "Finish the tutorial first";
             if (IsMatchRunning()) { lastBattleSeenUtc = DateTime.UtcNow; return "Ads are not shown during a battle"; }
@@ -144,6 +148,9 @@ namespace Siege.LiveOps
             if (!provider.IsReady) return "No ad available, try again soon";
             return null;
         }
+
+        /// <summary>Store ad items use keys "store_&lt;offerId&gt;"; they are exempt from the shared ad pause.</summary>
+        private static bool IsStoreItem(string itemKey) => itemKey != null && itemKey.StartsWith("store_", StringComparison.Ordinal);
 
         public static bool CanShow(string placementId, string itemKey = null, int itemDailyCap = 0)
             => BlockReason(placementId, itemKey, itemDailyCap) == null;
@@ -195,7 +202,7 @@ namespace Siege.LiveOps
                     return;
                 }
                 Count("p_" + placementId);
-                Count("any");
+                if (!IsStoreItem(itemKey)) Count("any");
                 if (itemKey != null) Count("i_" + itemKey);
                 PlayerPrefs.Save();
                 Siege.Analytics.KoSAnalytics.AdRewarded(placementId);
