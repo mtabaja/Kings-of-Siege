@@ -229,6 +229,30 @@
     var found = CAT.cards.filter(function (c) { return c.id === id; })[0];
     return found ? found.name : id;
   }
+  // Card rows: one card per row, each with its own copies. Used for the offer's cards and its backup cards.
+  function cardRows(listPath, max) {
+    var list = getPath(state.draft, listPath) || [];
+    var opts = cardOptions("", false);
+    var rows = list.map(function (c, i) {
+      var base = listPath + "." + i + ".";
+      var btns = can("editor") ? '<div class="card-row-btns">' +
+        '<button type="button" class="ghost small" data-move="-1" data-list="' + listPath + '" data-i="' + i + '"' + (i === 0 ? " disabled" : "") + ' title="Move up">↑</button>' +
+        '<button type="button" class="ghost small" data-move="1" data-list="' + listPath + '" data-i="' + i + '"' + (i === list.length - 1 ? " disabled" : "") + ' title="Move down">↓</button>' +
+        '<button type="button" class="danger small" data-del data-list="' + listPath + '" data-i="' + i + '">Remove</button></div>' : "";
+      return '<div class="card-row">' +
+        '<span class="card-row-no">' + (i + 1) + '</span>' +
+        '<div class="card-row-pick">' + sel(base + "cardId", opts.ids, opts.labels) + '</div>' +
+        '<div class="card-row-amt"><span class="muted">Copies</span>' + inp(base + "copies", "number") + '</div>' +
+        btns + '</div>';
+    }).join("");
+    var canAdd = can("editor") && (!max || list.length < max);
+    var tpl = esc(JSON.stringify({ cardId: opts.ids[0] || "", copies: 1 }));
+    var add = canAdd ? '<button type="button" class="small" data-add="' + listPath + '" data-tpl="' + tpl + '">+ Add card</button>' : "";
+    var count = max ? '<span class="muted">' + list.length + " of " + max + '</span>' : "";
+    return '<div class="card-rows">' + (rows || '<div class="muted">No cards yet.</div>') +
+      '<div class="card-rows-foot">' + add + count + '</div></div>';
+  }
+
   function field(label, html, cls) { return '<label class="' + (cls || "") + '"><span>' + esc(label) + '</span>' + html + '</label>'; }
   function switchRow(path, label, bold) {
     return '<label class="switch-row">' + inp(path, "switch") + '<span>' + (bold ? '<b>' + esc(label) + '</b>' : esc(label)) + '</span></label>';
@@ -603,9 +627,8 @@
           { title: "Contents", fields: [
             { key: "coins", label: "Coins", type: "number" }, { key: "gems", label: "Gems", type: "number" },
             { key: "silverChests", label: "Silver chests", type: "number" }, { key: "goldChests", label: "Gold chests", type: "number" },
-            { key: "cards", label: "Cards (id:copies, ...)", span: 2, render: function (it, base) {
-              var txt = (it.cards || []).map(function (c) { return c.cardId + ":" + c.copies; }).join(", ");
-              return '<input data-path="' + base + 'cards" data-type="cardlist" value="' + esc(txt) + '" list="cardIds" placeholder="e.g. knight:5, archer:3"' + ro() + '>';
+            { key: "cards", label: "Cards in this offer (main card)", span: 2, render: function (it, base) {
+              return cardRows(base + "cards");
             }}
           ]},
           { title: "Pricing & Targeting", fields: [
@@ -616,9 +639,8 @@
             { key: "newPlayerDays", label: "New = first N days", type: "number" }, { key: "lowCoinsBelow", label: "Low = coins below", type: "number" }
           ]},
           { title: "Backup cards (max 7)", fields: [
-            { key: "backupCards", label: "Tried in order when the card above doesn't fit (unlocked by trophies and not owned yet). If none fits, the offer shows without a card. Format: id:copies, ...", span: 2, render: function (it, base) {
-              var txt = (it.backupCards || []).map(function (c) { return c.cardId + ":" + c.copies; }).join(", ");
-              return '<input data-path="' + base + 'backupCards" data-type="cardlist" value="' + esc(txt) + '" list="cardIds" placeholder="e.g. archer:3, knight:5"' + ro() + '>';
+            { key: "backupCards", label: "Tried in order when the card above doesn't fit (unlocked by trophies and not owned yet). If none fits, the offer shows without a card.", span: 2, render: function (it, base) {
+              return cardRows(base + "backupCards", 7);
             } }
           ]},
           { title: "Schedule", fields: SCHED_FIELDS }

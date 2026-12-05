@@ -617,6 +617,34 @@ td.actions button:last-child { margin-right: 0; }
 .pick.legendary small { color: var(--purple-ink); }
 .pick.rare { border-left: 3px solid var(--blue); }
 
+/* ---------- Card rows (offer cards and backup cards) ---------- */
+.card-rows { display: grid; gap: 6px; }
+.card-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 150px auto;
+  gap: 10px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 9px;
+}
+.card-row-no {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.card-row-amt { display: flex; align-items: center; gap: 8px; }
+.card-row-amt input { width: 90px; }
+.card-row-btns { display: flex; gap: 5px; }
+.card-rows-foot { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+
+@media (max-width: 900px) {
+  .card-row { grid-template-columns: 22px minmax(0, 1fr); }
+  .card-row-amt, .card-row-btns { grid-column: 2; }
+}
+
 /* ---------- Misc ---------- */
 .problems { margin: 8px 0 0; padding-left: 18px; color: var(--red-ink); }
 .problems li { margin: 4px 0; }
