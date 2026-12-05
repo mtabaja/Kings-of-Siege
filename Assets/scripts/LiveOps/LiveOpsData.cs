@@ -187,6 +187,11 @@ namespace Siege.LiveOps
         public int newPlayerDays;
         public int lowCoinsBelow;
         public bool repeatable;
+
+        // Up to 7 backup cards, tried in order when the card in `cards` doesn't fit the player.
+        // A card fits when it is unlocked by trophies and not owned yet. If none fits, the offer
+        // is shown without a card (same price, coins and gems).
+        public List<LiveOpsCardGrant> backupCards = new List<LiveOpsCardGrant>();
     }
 
     /// <summary>A real-money product. Create it as a Consumable in App Store Connect and Google Play Console.</summary>

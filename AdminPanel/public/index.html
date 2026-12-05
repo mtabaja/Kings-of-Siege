@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=4">
+<script>(function(){try{var t=localStorage.getItem("kosTheme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <div id="login" class="login hidden">
@@ -51,6 +52,7 @@
         </div>
       </div>
       <div class="top-actions">
+        <button id="themeToggle" class="ghost theme-toggle" type="button" title="Switch between light and dark">Dark</button>
         <span id="saveState" class="pill"></span>
         <span id="liveState" class="pill live"></span>
         <button id="goPublish" class="btn-publish-nav" type="button">Review &amp; publish</button>
@@ -69,6 +71,25 @@
 <script src="backend.js"></script>
 <script src="catalog.js"></script>
 <script src="validate.js?v=5"></script>
+<script>
+(function () {
+  var btn = document.getElementById("themeToggle");
+  var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+  function current() {
+    var t = document.documentElement.getAttribute("data-theme");
+    return t || (dark && dark.matches ? "dark" : "light");
+  }
+  function label() { btn.textContent = current() === "dark" ? "Light" : "Dark"; }
+  btn.addEventListener("click", function () {
+    var next = current() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("kosTheme", next); } catch (e) {}
+    label();
+  });
+  if (dark && dark.addEventListener) dark.addEventListener("change", function () { if (!document.documentElement.getAttribute("data-theme")) label(); });
+  label();
+})();
+</script>
 <script src="app.js?v=6"></script>
 </body>
 </html>

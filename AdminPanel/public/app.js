@@ -583,7 +583,7 @@
       return itemList("offers", {
         title: "Offer packages", singular: "offer", searchable: true,
         hint: "Shown in the Offers row at the top of the store. Non-repeatable offers disappear after one purchase.",
-        template: { id: "offer_new", enabled: true, startsAt: "", endsAt: "", title: "New Bundle", badge: "", coins: 1000, gems: 0, silverChests: 0, goldChests: 0, cards: [], priceType: "gems", gemPrice: 100, priceLabel: "", productId: "", target: "all", newPlayerDays: 0, lowCoinsBelow: 0, repeatable: false },
+        template: { id: "offer_new", enabled: true, startsAt: "", endsAt: "", title: "New Bundle", badge: "", coins: 1000, gems: 0, silverChests: 0, goldChests: 0, cards: [], priceType: "gems", gemPrice: 100, priceLabel: "", productId: "", target: "all", newPlayerDays: 0, lowCoinsBelow: 0, repeatable: false, backupCards: [] },
         titleOf: function (o) { return o.title || o.id; },
         chipsOf: function (o) {
           var c = [chip(o.id)];
@@ -614,6 +614,12 @@
             { key: "productId", label: "In-app product (if real money)", type: "select", options: function () { return iapOptions().ids; }, labelsFn: function () { return iapOptions().labels; } },
             { key: "target", label: "Who sees it", type: "select", options: ENUMS.target, labels: ["Everyone", "New players", "Low on coins"] },
             { key: "newPlayerDays", label: "New = first N days", type: "number" }, { key: "lowCoinsBelow", label: "Low = coins below", type: "number" }
+          ]},
+          { title: "Backup cards (max 7)", fields: [
+            { key: "backupCards", label: "Tried in order when the card above doesn't fit (unlocked by trophies and not owned yet). If none fits, the offer shows without a card. Format: id:copies, ...", span: 2, render: function (it, base) {
+              var txt = (it.backupCards || []).map(function (c) { return c.cardId + ":" + c.copies; }).join(", ");
+              return '<input data-path="' + base + 'backupCards" data-type="cardlist" value="' + esc(txt) + '" list="cardIds" placeholder="e.g. archer:3, knight:5"' + ro() + '>';
+            } }
           ]},
           { title: "Schedule", fields: SCHED_FIELDS }
         ]

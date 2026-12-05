@@ -153,6 +153,17 @@
         if (!(cc.copies >= 1)) out.push(l + ": card copies must be 1 or more");
       });
       if (!(o.coins || o.gems || o.silverChests || o.goldChests || (o.cards || []).length)) out.push(l + ": the bundle has nothing in it");
+
+      // Backup cards: tried in order when the main card doesn't fit (max 7).
+      var backupCards = o.backupCards || [];
+      if (backupCards.length > 7) out.push(l + ": at most 7 backup cards (you have " + backupCards.length + ")");
+      backupCards.forEach(function (cc, bi) {
+        var bl = l + " backup card #" + (bi + 1);
+        if (!cc || !cc.cardId) { out.push(bl + " has no card"); return; }
+        card(bl, cc.cardId);
+        if (!(cc.copies >= 1)) out.push(bl + ": copies must be 1 or more");
+      });
+      if (backupCards.length && !(o.cards || []).length) out.push(l + ": backup cards only work when the offer has a main card");
     });
 
     var a = c.ads || {};

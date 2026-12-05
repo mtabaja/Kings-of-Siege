@@ -432,8 +432,12 @@ namespace Siege.Shop
                 foreach (var g in d.store.gemPacks)
                     if (g != null && g.productId == key && g.amount > 0) return new Intent { key = key, kind = "gems", itemId = g.id, gems = g.amount };
             if (d != null)
-                foreach (var o in d.offers)
-                    if (o != null && o.priceType == "real" && o.productId == key) return new Intent { key = key, kind = "offer", itemId = o.id, offerJson = JsonUtility.ToJson(o) };
+                foreach (var parent in d.offers)
+                    if (parent != null && parent.priceType == "real" && parent.productId == key)
+                    {
+                        var o = Siege.LiveOps.LiveOpsBridge.ResolvedFor(parent);
+                        return new Intent { key = key, kind = "offer", itemId = o.id, offerJson = JsonUtility.ToJson(o) };
+                    }
             foreach (var p in DefaultGemPacks)
                 if (p.key == key) return new Intent { key = key, kind = "gems", itemId = "default_" + key, gems = p.gems };
             return null;

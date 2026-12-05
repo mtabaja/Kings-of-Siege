@@ -185,19 +185,70 @@ namespace Siege.LiveOps
             {
                 if (o == null || string.IsNullOrEmpty(o.id) || !o.IsActive(now)) continue;
                 if (!o.repeatable && OfferBought(o.id)) continue;
-                // Real-money offers need a store product and real-money purchases switched on.
-                if (o.priceType == "real" && (!Siege.Shop.KoSIAP.RealMoneyEnabled || !Siege.Shop.KoSIAP.HasProduct(o.productId))) continue;
                 if (o.target == "new" && o.newPlayerDays > 0 && (now - LiveOps.FirstLaunchUtc).TotalDays > o.newPlayerDays) continue;
                 if (o.target == "lowCoins" && o.lowCoinsBelow > 0 && PlayerWallet.Coins >= o.lowCoinsBelow) continue;
-                list.Add(o);
+                // Real-money offers need a store product and real-money purchases switched on.
+                if (o.priceType == "real" && (!Siege.Shop.KoSIAP.RealMoneyEnabled || !Siege.Shop.KoSIAP.HasProduct(o.productId))) continue;
+                list.Add(ResolvedFor(o));
             }
             return list;
         }
 
+        /// <summary>The offer as this player sees it now, or null if the offer isn't available.</summary>
         public static LiveOpsOffer FindOffer(string id)
         {
-            foreach (var o in LiveOps.Data.offers) if (o != null && o.id == id) return o;
+            foreach (var o in LiveOps.Data.offers) if (o != null && o.id == id) return ResolvedFor(o);
             return null;
+        }
+
+        public const int MaxBackupCards = 7;
+
+        /// <summary>
+        /// The offer with the card this player should get. The main card is tried first, then the
+        /// backup cards in order. A card fits when it is unlocked by trophies and not owned yet.
+        /// If no card fits, the offer is returned without a card (same price, coins and gems).
+        /// Keeps the offer's id, so purchases and one-time tracking are unchanged.
+        /// </summary>
+        public static LiveOpsOffer ResolvedFor(LiveOpsOffer parent)
+        {
+            if (parent.cards == null || parent.cards.Count == 0) return WithCards(parent, null);
+            if (CardsFit(parent.cards)) return WithCards(parent, parent.cards);
+            if (parent.backupCards != null)
+            {
+                int n = 0;
+                foreach (var b in parent.backupCards)
+                {
+                    if (n++ >= MaxBackupCards) break;
+                    if (b == null || string.IsNullOrEmpty(b.cardId)) continue;
+                    var one = new List<LiveOpsCardGrant> { b };
+                    if (CardsFit(one)) return WithCards(parent, one);
+                }
+            }
+            return WithCards(parent, null);
+        }
+
+        private static LiveOpsOffer WithCards(LiveOpsOffer parent, List<LiveOpsCardGrant> cards)
+        {
+            var c = JsonUtility.FromJson<LiveOpsOffer>(JsonUtility.ToJson(parent));
+            c.cards = cards != null ? new List<LiveOpsCardGrant>(cards) : new List<LiveOpsCardGrant>();
+            c.backupCards = new List<LiveOpsCardGrant>();
+            return c;
+        }
+
+        /// <summary>True when every card is unlocked by trophies and not owned yet.</summary>
+        private static bool CardsFit(List<LiveOpsCardGrant> cards)
+        {
+            var inv = Siege.Cards.CardInventoryManager.Instance;
+            bool any = false;
+            foreach (var cg in cards)
+            {
+                if (cg == null || string.IsNullOrEmpty(cg.cardId)) continue;
+                any = true;
+                bool owned = inv != null && inv.HasCard(cg.cardId);
+                // IsUnlocked is also true for owned cards, so "unlocked and not owned" is the rule.
+                if (owned || !Siege.Cards.CardUnlocks.IsUnlocked(cg.cardId)) return false;
+            }
+            return any;
         }
 
         // ---------------------------- Util ----------------------------
