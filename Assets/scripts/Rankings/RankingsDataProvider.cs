@@ -101,7 +101,9 @@ namespace Siege.Rankings
                     result.regionName = "Your Region";
                     BuildPlayers(result, count, 2002, 2650, 8, 30, 9000f, 600f, false);
                     break;
-                default: BuildClans(result, count); break;
+                default:
+                    if (PlayerProfileData.ClansEnabled) BuildClans(result, count);   // otherwise empty: the page shows "Coming soon"
+                    break;
             }
 
             onComplete?.Invoke(result);
@@ -129,7 +131,7 @@ namespace Siege.Rankings
                 {
                     id = "p" + seed + "_" + i,
                     name = MakePlayerName(rng, used),
-                    subtitle = rng.Next(0, 7) == 0 ? "No Clan" : MakeClanName(rng),
+                    subtitle = !PlayerProfileData.ClansEnabled ? "" : rng.Next(0, 7) == 0 ? "No Clan" : MakeClanName(rng),
                     trophies = Mathf.Max(0, trophies),
                     avatarIndex = avatar,
                     level = level,
@@ -169,7 +171,7 @@ namespace Siege.Rankings
             {
                 id = "local",
                 name = PlayerProfileData.PlayerName,
-                subtitle = string.IsNullOrEmpty(clan) ? "No Clan" : clan,
+                subtitle = !PlayerProfileData.ClansEnabled ? "" : string.IsNullOrEmpty(clan) ? "No Clan" : clan,
                 trophies = PlayerProfileData.Trophies,
                 avatarIndex = Mathf.Clamp(PlayerProfileData.AvatarIndex, 0, AVATAR_COUNT - 1),
                 level = Mathf.Max(1, level),

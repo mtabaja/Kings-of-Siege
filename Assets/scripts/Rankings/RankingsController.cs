@@ -258,6 +258,9 @@ namespace Siege.Rankings
             ClearChildren(selfRoot);
             current = null;
             loadingText.gameObject.SetActive(true);
+            loadingText.DOKill();
+            loadingText.alpha = 1f;
+            loadingText.text = "Loading rankings...";
 
             Provider.GetLeaderboard(board, listSize, result =>
             {
@@ -271,6 +274,12 @@ namespace Siege.Rankings
         {
             loadingText.gameObject.SetActive(false);
             UpdateSeasonText();
+
+            if (board == RankingBoard.Clans && !Siege.Profile.PlayerProfileData.ClansEnabled)
+            {
+                BuildClansComingSoon(animate);
+                return;
+            }
 
             if (result == null || result.entries == null || result.entries.Count == 0)
             {
@@ -287,6 +296,16 @@ namespace Siege.Rankings
             Canvas.ForceUpdateCanvases();
             scroll.StopMovement();
             scroll.verticalNormalizedPosition = 1f;
+        }
+
+        /// <summary>Simple placeholder for the Clans tab while clans are switched off.</summary>
+        private void BuildClansComingSoon(bool animate)
+        {
+            loadingText.gameObject.SetActive(true);
+            loadingText.text = "<size=190%><color=#FFD54A>Clans</color></size>\n<size=115%>Coming Soon</size>";
+            if (!animate) return;
+            loadingText.alpha = 0f;
+            loadingText.DOFade(1f, 0.35f).SetDelay(0.15f).SetUpdate(true).SetLink(loadingText.gameObject);
         }
 
         private void UpdateSeasonText()
@@ -587,7 +606,7 @@ namespace Siege.Rankings
             var name = Place(slot, 0, nameY, 290, 48, "Name");
             Fill(name, e.name + (e.isLocal ? "  (You)" : ""), first ? 36 : 31, e.isLocal ? Gold : White, TextAlignmentOptions.Center, true, 18);
             var sub = Place(slot, 0, subY, 290, 30, "Sub");
-            Fill(sub, e.subtitle ?? "", 22, SoftBlue, TextAlignmentOptions.Center, true, 14);
+            Fill(sub, !string.IsNullOrEmpty(e.subtitle) || e.isClan ? e.subtitle ?? "" : PlayerProfileData.GetRank(e.trophies, IsTop100(e)).label, 22, SoftBlue, TextAlignmentOptions.Center, true, 14);
 
             var pill = Place(slot, 0, pillY, 236, 58, "Trophies");
             var pi = pill.gameObject.AddComponent<Image>();
@@ -655,7 +674,8 @@ namespace Siege.Rankings
             {
                 var img = visual.gameObject.AddComponent<Image>();
                 SetPanel(img, art.rowPanel, SELF_H, new Color(0.08f, 0.14f, 0.4f, 0.95f));
-                string msg = board == RankingBoard.Clans ? "Join a clan to see your clan's rank" : "Win battles to get ranked!";
+                string msg = board != RankingBoard.Clans ? "Win battles to get ranked!"
+                    : Siege.Profile.PlayerProfileData.ClansEnabled ? "Join a clan to see your clan's rank" : "Clans are coming soon";
                 Fill(Box(visual, Vector2.zero, Vector2.one, new Vector2(P(30), 0), new Vector2(P(-30), 0), null, "Text"), msg, 30, SoftBlue, TextAlignmentOptions.Center, true, 18);
             }
 
@@ -731,7 +751,7 @@ namespace Siege.Rankings
             if (!e.isClan)
             {
                 var tier = PlayerProfileData.GetRank(e.trophies, IsTop100(e));
-                subText = $"{subText}  -  {tier.label}";
+                subText = string.IsNullOrEmpty(subText) ? tier.label : $"{subText}  -  {tier.label}";
             }
             Fill(sub, subText, 22, subColor, TextAlignmentOptions.TopLeft, outline, 14);
 

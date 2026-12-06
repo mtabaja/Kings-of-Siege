@@ -325,8 +325,15 @@ namespace Siege.Profile
 
         // ───────────────────────────── Clan ─────────────────────────────
 
+        /// <summary>
+        /// Clans are not built yet. While false, every clan spot (Profile panel, Rankings Clans tab,
+        /// clan names under players) shows "Coming soon". Set to true to switch clans back on.
+        /// </summary>
+        public static bool ClansEnabled = false;
+
         public static ClanInfo GetClan()
         {
+            if (!ClansEnabled) return new ClanInfo { hasClan = false, name = "" };
             string n = PlayerPrefs.GetString(CLAN_NAME_KEY, "");
             var info = new ClanInfo { hasClan = !string.IsNullOrWhiteSpace(n), name = n };
             if (info.hasClan)

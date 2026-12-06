@@ -1285,10 +1285,30 @@ namespace Siege.Profile
         private void RefreshClan()
         {
             var clan = PlayerProfileData.GetClan();
-            clanNameText.text = clan.hasClan ? clan.name : "No Clan";
+            clanNameText.text = clan.hasClan ? clan.name : PlayerProfileData.ClansEnabled ? "No Clan" : "Clans";
             clanNameText.color = clan.hasClan ? TextWhite : TextDim;
-            clanSubText.gameObject.SetActive(!clan.hasClan);
-            clanSoonChip.gameObject.SetActive(!clan.hasClan);
+            if (!PlayerProfileData.ClansEnabled)
+            {
+                // Clans are not built yet: just "Clans / Coming Soon", centred in the panel.
+                var panel = clanNameText.transform.parent;
+                foreach (var n in new[] { "Emblem", "Caption" })
+                {
+                    var c = panel.Find(n);
+                    if (c != null) c.gameObject.SetActive(false);
+                }
+                clanSubText.gameObject.SetActive(false);
+                clanSoonChip.gameObject.SetActive(false);
+                var rt = clanNameText.rectTransform;
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+                clanNameText.enableAutoSizing = false;
+                clanNameText.alignment = TextAlignmentOptions.Center;
+                clanNameText.color = TextWhite;
+                clanNameText.text = "<color=#FFD54A>Clans</color>\n<size=60%>Coming Soon</size>";
+            }
+            clanSubText.gameObject.SetActive(!clan.hasClan && PlayerProfileData.ClansEnabled);
+            clanSoonChip.gameObject.SetActive(!clan.hasClan && PlayerProfileData.ClansEnabled);
             clanRoleChip.gameObject.SetActive(clan.hasClan);
             clanTrophyBox.gameObject.SetActive(clan.hasClan);
             if (clan.hasClan)

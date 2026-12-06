@@ -246,7 +246,7 @@ namespace Siege.Tutorial
                 yield return Act($"Want to see the greatest kings? Tap {Gold}RANKINGS{End}.", TabTarget(3), null, Tab(3));
                 if (Aborted) yield break;
                 yield return Wait(0.7f);
-                yield return Say($"Here are the top players in the world, your country and the best clans. One day your name will be up here!", null, 0.26f);
+                yield return Say($"Here are the top players in the world and in your country. One day your name will be up here!", null, 0.26f);
                 if (Aborted) yield break;
             }
 
