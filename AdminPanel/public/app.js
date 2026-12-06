@@ -94,13 +94,12 @@
   }
   function normalize(c) {
     c.flags = c.flags || {}; c.missions = c.missions || []; c.offers = c.offers || []; c.dailyRewards = c.dailyRewards || [];
-    // One main card per offer. Older offers could list several: the first stays main, the rest become backups.
+    // Drop fields from the earlier backup-package design. Card lists are left as they are: the
+    // validator flags an offer with more than one main card, so the editor decides, not this code.
     c.offers.forEach(function (o) {
       if (!o) return;
-      // Drop fields from the earlier backup-package design (whole packages and per-backup rules).
       delete o.backups; delete o.skipIfOwned; delete o.skipIfLocked; delete o.requireOwned;
       o.cards = o.cards || []; o.backupCards = o.backupCards || [];
-      if (o.cards.length > 1) { o.backupCards = o.cards.slice(1).concat(o.backupCards); o.cards = o.cards.slice(0, 1); }
     });
     c.store = c.store || {}; ["dailyOffers", "cardOffers", "coinPacks", "gemPacks"].forEach(function (k) { c.store[k] = c.store[k] || []; });
     if (!(c.store.refreshHours > 0)) c.store.refreshHours = 24;
