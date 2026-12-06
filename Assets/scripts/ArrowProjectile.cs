@@ -344,7 +344,14 @@ public class ArrowProjectile : MonoBehaviour
             }
             else
             {
-                Transform spine = FindBestAttachmentBone(targetTransform);
+                // Performance: the bone search walks the whole skeleton and allocates, so do it
+                // once per target instead of every frame for every arrow in flight.
+                if (_boneCacheOwner != targetTransform)
+                {
+                    _boneCacheOwner = targetTransform;
+                    _cachedSpine = FindBestAttachmentBone(targetTransform);
+                }
+                Transform spine = _cachedSpine;
                 if (spine != null && spine != targetTransform)
                 {
                     targetPos = spine.position;
@@ -911,12 +918,16 @@ public class ArrowProjectile : MonoBehaviour
     /// Searches the hit character's hierarchy for Bip001 Spine (or nearest spine/chest bone)
     /// to ensure the stuck arrow moves with the character's animated skeleton.
     /// </summary>
+    private Transform _boneCacheOwner;
+    private Transform _cachedSpine;
+    private static readonly string[] s_priorityBones = { "Bip001 Spine", "Bip001 Pelvis", "Spine", "spine", "Chest", "chest" };
+
     private Transform FindBestAttachmentBone(Transform hitRoot)
     {
         if (hitRoot == null) return null;
 
         // 1. Direct search by priority names (e.g. "Bip001 Spine")
-        string[] priorityBones = { "Bip001 Spine", "Bip001 Pelvis", "Spine", "spine", "Chest", "chest" };
+        string[] priorityBones = s_priorityBones;
         Transform[] allChildren = hitRoot.GetComponentsInChildren<Transform>(true);
 
         for (int p = 0; p < priorityBones.Length; p++)
