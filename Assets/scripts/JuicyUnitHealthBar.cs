@@ -695,6 +695,16 @@ public class JuicyUnitHealthBar : MonoBehaviour
 
         Sprite whiteSprite = GetDefaultWhiteSprite();
 
+        // Performance: soldier and machine bars all live under ONE shared world-space canvas
+        // instead of one canvas per unit (each canvas had its own per-frame batching cost).
+        // Objective (tower/castle) bars keep their own canvas as before.
+        bool useShared = barType != BarType.Objective;
+        if (useShared && uiRoot != null && uiRoot.parent != null && uiRoot.parent == s_sharedCanvasTr)
+        {
+            EnsureUIChildren(whiteSprite);
+            return;
+        }
+
         // 1. World-Space Canvas Container
         Transform uiCanvasTr = null;
         if (targetUnitTransform != null)
@@ -706,31 +716,89 @@ public class JuicyUnitHealthBar : MonoBehaviour
             uiCanvasTr = transform.Find("UICanvas");
         }
 
-        if (uiCanvasTr == null)
+        if (useShared)
         {
-            GameObject uiCanvasGo = new GameObject("UICanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-            Transform parentTarget = targetUnitTransform != null ? targetUnitTransform : transform;
-            uiCanvasGo.transform.SetParent(parentTarget, false);
-            uiCanvasTr = uiCanvasGo.transform;
+            Transform shared = GetSharedCanvas();
+            if (uiCanvasTr == null)
+            {
+                GameObject uiGo = new GameObject("UICanvas", typeof(RectTransform));
+                uiCanvasTr = uiGo.transform;
+            }
+            else
+            {
+                // A prefab may carry its own baked canvas: strip it so the bar batches with the rest.
+                var ray = uiCanvasTr.GetComponent<GraphicRaycaster>();
+                if (ray != null) DestroyImmediate(ray);
+                var sc = uiCanvasTr.GetComponent<CanvasScaler>();
+                if (sc != null) DestroyImmediate(sc);
+                var cv = uiCanvasTr.GetComponent<Canvas>();
+                if (cv != null) DestroyImmediate(cv);
+            }
+            uiCanvasTr.SetParent(shared, false);
+            uiRoot = uiCanvasTr;
+            canvas = s_sharedCanvas;
+            if (targetUnitTransform != null) uiRoot.position = targetUnitTransform.position + worldOffset;
         }
-        else if (targetUnitTransform != null && uiCanvasTr.parent != targetUnitTransform)
+        else
         {
-            // Reparent to unit root to avoid non-uniform scale distortion from old healthbar cube
-            uiCanvasTr.SetParent(targetUnitTransform, false);
+            if (uiCanvasTr == null)
+            {
+                GameObject uiCanvasGo = new GameObject("UICanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+                Transform parentTarget = targetUnitTransform != null ? targetUnitTransform : transform;
+                uiCanvasGo.transform.SetParent(parentTarget, false);
+                uiCanvasTr = uiCanvasGo.transform;
+            }
+            else if (targetUnitTransform != null && uiCanvasTr.parent != targetUnitTransform)
+            {
+                // Reparent to unit root to avoid non-uniform scale distortion from old healthbar cube
+                uiCanvasTr.SetParent(targetUnitTransform, false);
+            }
+
+            uiRoot = uiCanvasTr;
+
+            canvas = uiRoot.GetComponent<Canvas>();
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.WorldSpace;
+                if (cachedCameraTransform != null) canvas.worldCamera = cachedCameraTransform.GetComponent<Camera>();
+            }
+
+            CanvasScaler scaler = uiRoot.GetComponent<CanvasScaler>();
+            if (scaler != null) scaler.dynamicPixelsPerUnit = 10f;
         }
 
-        uiRoot = uiCanvasTr;
+        EnsureUIChildren(whiteSprite);
+    }
 
-        canvas = uiRoot.GetComponent<Canvas>();
-        if (canvas != null)
+    private static Canvas s_sharedCanvas;
+    private static Transform s_sharedCanvasTr;
+
+    private static Transform GetSharedCanvas()
+    {
+        if (s_sharedCanvas == null)
         {
-            canvas.renderMode = RenderMode.WorldSpace;
-            if (cachedCameraTransform != null) canvas.worldCamera = cachedCameraTransform.GetComponent<Camera>();
+            GameObject go = new GameObject("UnitHealthBarsCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            s_sharedCanvas = go.GetComponent<Canvas>();
+            s_sharedCanvas.renderMode = RenderMode.WorldSpace;
+            if (Camera.main != null) s_sharedCanvas.worldCamera = Camera.main;
+            go.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 10f;
+            s_sharedCanvasTr = go.transform;
+            s_sharedCanvasTr.position = Vector3.zero;
+            s_sharedCanvasTr.rotation = Quaternion.identity;
+            s_sharedCanvasTr.localScale = Vector3.one;
         }
+        return s_sharedCanvasTr;
+    }
 
-        CanvasScaler scaler = uiRoot.GetComponent<CanvasScaler>();
-        if (scaler != null) scaler.dynamicPixelsPerUnit = 10f;
+    private bool IsOnSharedCanvas => uiRoot != null && s_sharedCanvasTr != null && uiRoot.parent == s_sharedCanvasTr;
 
+    private void OnEnable()
+    {
+        if (!isDestroyed && IsOnSharedCanvas) uiRoot.gameObject.SetActive(true);
+    }
+
+    private void EnsureUIChildren(Sprite whiteSprite)
+    {
         RectTransform rootRect = uiRoot.GetComponent<RectTransform>();
         if (rootRect != null)
         {
@@ -843,11 +911,14 @@ public class JuicyUnitHealthBar : MonoBehaviour
     private void OnDisable()
     {
         KillAllTweens();
+        // Bars on the shared canvas are no longer children of the unit, so hide them with it.
+        if (IsOnSharedCanvas) uiRoot.gameObject.SetActive(false);
     }
 
     private void OnDestroy()
     {
         KillAllTweens();
+        if (IsOnSharedCanvas) Destroy(uiRoot.gameObject);
     }
 
     private void KillAllTweens()
