@@ -97,6 +97,8 @@
     // One main card per offer. Older offers could list several: the first stays main, the rest become backups.
     c.offers.forEach(function (o) {
       if (!o) return;
+      // Drop fields from the earlier backup-package design (whole packages and per-backup rules).
+      delete o.backups; delete o.skipIfOwned; delete o.skipIfLocked; delete o.requireOwned;
       o.cards = o.cards || []; o.backupCards = o.backupCards || [];
       if (o.cards.length > 1) { o.backupCards = o.cards.slice(1).concat(o.backupCards); o.cards = o.cards.slice(0, 1); }
     });

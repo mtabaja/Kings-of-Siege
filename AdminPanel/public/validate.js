@@ -121,7 +121,7 @@
     var cards = c.cards || {};
     var su = cards.startingUnits || [], sp = cards.startingPowerups || [];
     if (su.length !== 4) out.push("Starting deck: pick exactly 4 unit cards (now " + su.length + ")");
-    if (sp.length !== 4) out.push("Starting deck: pick exactly 4 powerup cards (now " + sp.length + ")");
+    if (sp.length > 4) out.push("Starting deck: at most 4 powerup cards (now " + sp.length + ")");
     su.forEach(function (id) { card("Starting units", id, "army"); });
     sp.forEach(function (id) { card("Starting powerups", id, "power"); });
     if (new Set(su.concat(sp)).size !== su.length + sp.length) out.push("Starting deck: a card is listed twice");
