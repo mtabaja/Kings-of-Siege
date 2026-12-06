@@ -19,7 +19,7 @@ MonoBehaviour:
     cardType: 0
     rarity: 3
     elixirCost: 2
-    spawnCount: 4
+    spawnCount: 3
     baseHP: 100
     damagePerHit: 20
     attackInterval: 0.8
@@ -61,7 +61,7 @@ MonoBehaviour:
     cardType: 0
     rarity: 3
     elixirCost: 2
-    spawnCount: 4
+    spawnCount: 3
     baseHP: 80
     damagePerHit: 25
     attackInterval: 0
